@@ -14,7 +14,7 @@
    *   edit?: { id: number, columns: (string|null)[], key: number[], table: string }, readOnly?: string, source?: number }} Tab
    * @typedef {{ orig: Record<number, any[]>, changed: Record<number, Record<number, true>>, inserted: number[], deleted: number[] }} Pending
    * @typedef {Tab & { seq: number, page: number, sort?: {col: number, dir: 1|-1}, order?: number[], selected: number[], anchor?: number,
-   *   pending?: Pending, focus?: {row: number, col: number}, committing?: boolean, editError?: string }} TabState
+   *   pending?: Pending, focus?: {row: number, col: number}, range?: {row: number, col: number}, committing?: boolean, editError?: string }} TabState
    */
 
   const saved = getState() || {};
@@ -32,6 +32,8 @@
   let editing = null;
   /** Index of the result tab being dragged. */
   let dragging = -1;
+  /** Set by keyboard moves: the next render scrolls the focused cell into view. */
+  let revealFocus = false;
   /** Oldest result tabs (without pending edits) are closed past this many. */
   const MAX_TABS = 50;
 
@@ -208,7 +210,8 @@
   }
 
   function toggleDelete(tab) {
-    const rows = tab.selected.length ? tab.selected : tab.focus ? [tab.focus.row] : [];
+    const rect = rangeRect(tab);
+    const rows = tab.selected.length ? tab.selected : rect ? order(tab).slice(rect.r0, rect.r1 + 1) : tab.focus ? [tab.focus.row] : [];
     const p = pend(tab);
     for (const row of rows) {
       p.deleted = p.deleted.includes(row) ? p.deleted.filter((r) => r !== row) : [...p.deleted, row];
@@ -334,7 +337,18 @@
       el('button', { class: 'icon', title: t('Close all result tabs'), on: { click: () => ((tabs = []), (active = 'log'), persist(), render()) } }, '⌫'),
     );
     const body = active === 'log' ? renderLog() : tabs[active] ? renderTab(tabs[active]) : el('div', { class: 'empty' }, t('Run a statement to see results here.'));
+    // The grid is rebuilt on every render: keep its scroll position and keyboard focus.
+    const oldGrid = /** @type {HTMLElement|null} */ (app.querySelector('.grid'));
+    const scroll = oldGrid && oldGrid.dataset.seq ? { seq: oldGrid.dataset.seq, top: oldGrid.scrollTop, left: oldGrid.scrollLeft, focused: document.activeElement === oldGrid } : undefined;
     app.replaceChildren(bar, body);
+    const grid = /** @type {HTMLElement|null} */ (app.querySelector('.grid'));
+    if (grid && scroll && grid.dataset.seq === scroll.seq) {
+      grid.scrollTop = scroll.top;
+      grid.scrollLeft = scroll.left;
+      if (scroll.focused && !editing) grid.focus({ preventScroll: true });
+    }
+    if (grid && revealFocus) scrollToFocus(grid);
+    revealFocus = false;
     const input = /** @type {HTMLInputElement|null} */ (app.querySelector('.cell-input'));
     if (input && document.activeElement !== input) {
       input.focus();
@@ -383,6 +397,7 @@
     const from = tab.page * pageSize;
     const visible = ids.slice(from, from + pageSize);
     const selected = new Set(tab.selected);
+    const rect = rangeRect(tab, ids);
 
     const go = (page) => () => {
       tab.page = Math.max(0, Math.min(pages - 1, page));
@@ -405,7 +420,7 @@
       el('span', { class: `info ${tab.truncated ? 'warn' : ''}` }, info),
       ...editControls(tab),
       el('div', { class: 'spacer' }),
-      el('button', { title: t('Copy selected rows (or the page) as TSV'), on: { click: () => copy(tab, visible) } }, t('Copy')),
+      el('button', { title: t('Copy the selected rows or cells (or the page) as TSV'), on: { click: () => copy(tab, visible) } }, t('Copy')),
       el('button', { title: t('Export all rows to CSV'), on: { click: () => save(tab, 'csv') } }, 'CSV'),
       el('button', { title: t('Export all rows to JSON'), on: { click: () => save(tab, 'json') } }, 'JSON'),
       el('button', { title: t('Export all rows to an Excel workbook (.xlsx)'), on: { click: () => saveExcel(tab) } }, 'Excel'),
@@ -429,8 +444,8 @@
       const rowClass = [selected.has(rowIndex) ? 'selected' : '', inserted ? 'inserted' : '', isDeleted(tab, rowIndex) ? 'deleted' : ''].join(' ');
       return el(
         'tr',
-        { class: rowClass, on: { click: (e) => selectRow(tab, ids, from + n, e) } },
-        el('td', { class: 'rownum' }, inserted ? '+' : String(from + n + 1)),
+        { class: rowClass },
+        el('td', { class: 'rownum', on: { click: (e) => rownumClick(tab, ids, from + n, e) } }, inserted ? '+' : String(from + n + 1)),
         ...tab.rows[rowIndex].map((v, col) => {
           if (editing && editing.seq === tab.seq && editing.row === rowIndex && editing.col === col) {
             return el('td', { class: 'editing' }, editorInput(tab, v));
@@ -438,35 +453,164 @@
           const dirty = isDirty(tab, rowIndex, col);
           const untouched = inserted && !dirty;
           const focused = tab.focus && tab.focus.row === rowIndex && tab.focus.col === col;
+          const inRange = rect && from + n >= rect.r0 && from + n <= rect.r1 && col >= rect.c0 && col <= rect.c1;
           return el(
             'td',
             {
-              class: [untouched ? 'null default' : v === null ? 'null' : typeof v === 'number' ? 'num' : '', dirty ? 'dirty' : '', focused ? 'focus' : '', editableCol(tab, col) ? 'editable' : ''].join(' '),
+              class: [untouched ? 'null default' : v === null ? 'null' : typeof v === 'number' ? 'num' : '', dirty ? 'dirty' : '', focused ? 'focus' : '', inRange ? 'in-range' : '', editableCol(tab, col) ? 'editable' : ''].join(' '),
               title: untouched ? 'DEFAULT' : v === null ? 'NULL' : String(v).slice(0, 2000),
               // Read by VS Code for the context menu (webview/context in package.json).
               'data-vscode-context': JSON.stringify({ webviewSection: 'cell', seq: tab.seq, row: rowIndex, col, rowSql: tab.source !== undefined, document: host?.document, preventDefaultContextMenuItems: true }),
               // Double clicks are detected by hand: the first click re-renders the grid, so the
               // browser would not see both clicks on the same element.
-              on: { click: () => cellClick(tab, rowIndex, col, v) },
+              on: { click: (e) => cellClick(tab, ids, from + n, col, v, e) },
             },
             untouched ? 'DEFAULT' : v === null ? 'NULL' : String(v),
           );
         }),
       );
     });
-    return el('div', { class: 'result' }, toolbar, el('div', { class: 'grid' }, el('table', {}, el('thead', {}, header), el('tbody', {}, ...rows))));
+    return el('div', { class: 'result' }, toolbar, el('div', { class: 'grid', tabindex: '0', 'data-seq': String(tab.seq) }, el('table', {}, el('thead', {}, header), el('tbody', {}, ...rows))));
   }
 
   let lastClick = { seq: -1, row: -1, col: -1, time: 0 };
 
-  function cellClick(tab, row, col, value) {
+  /** Click on a cell: focus it (Shift extends the cell range, Ctrl/Cmd toggles its row); a double click edits or copies. */
+  function cellClick(tab, ids, position, col, value, e) {
+    const row = ids[position];
     const now = Date.now();
-    const double = lastClick.seq === tab.seq && lastClick.row === row && lastClick.col === col && now - lastClick.time < 450;
+    const double = !e.shiftKey && !e.metaKey && !e.ctrlKey && lastClick.seq === tab.seq && lastClick.row === row && lastClick.col === col && now - lastClick.time < 450;
     lastClick = { seq: tab.seq, row, col, time: double ? 0 : now };
-    if (tab.edit) tab.focus = { row, col };
-    if (!double) return;
-    if (editableCol(tab, col)) startEdit(tab, row, col);
-    else vscode.postMessage({ type: 'copy', text: text(value) });
+    if (e.metaKey || e.ctrlKey) {
+      tab.focus = { row, col };
+      tab.range = undefined;
+      selectRow(tab, ids, position, e);
+      return;
+    }
+    if (e.shiftKey) {
+      tab.range = tab.range || (tab.focus ? { ...tab.focus } : { row, col });
+      const sel = window.getSelection();
+      if (sel) sel.removeAllRanges();
+    } else {
+      tab.range = undefined;
+    }
+    tab.selected = [];
+    tab.focus = { row, col };
+    if (double && editableCol(tab, col)) {
+      startEdit(tab, row, col);
+      return;
+    }
+    if (double) vscode.postMessage({ type: 'copy', text: text(value) });
+    persist();
+    render();
+  }
+
+  /** Click on a row number: selects rows (Shift: from the anchor, Ctrl/Cmd: toggle) and moves the focus to that row. */
+  function rownumClick(tab, ids, position, e) {
+    tab.range = undefined;
+    tab.focus = { row: ids[position], col: tab.focus ? tab.focus.col : 0 };
+    selectRow(tab, ids, position, e);
+  }
+
+  /** The cell range (anchor to focus) as positions in the current order, or undefined for a single cell. */
+  function rangeRect(tab, ids = order(tab)) {
+    if (!tab.range || !tab.focus) return undefined;
+    const a = ids.indexOf(tab.range.row);
+    const b = ids.indexOf(tab.focus.row);
+    if (a < 0 || b < 0 || (a === b && tab.range.col === tab.focus.col)) return undefined;
+    return { r0: Math.min(a, b), r1: Math.max(a, b), c0: Math.min(tab.range.col, tab.focus.col), c1: Math.max(tab.range.col, tab.focus.col) };
+  }
+
+  /** Moves the focus to a position/column (clamped), turning pages as needed; `extend` grows the cell range. */
+  function moveFocus(tab, position, col, extend) {
+    const ids = order(tab);
+    if (!ids.length || !tab.columns.length) return;
+    position = Math.max(0, Math.min(ids.length - 1, position));
+    col = Math.max(0, Math.min(tab.columns.length - 1, col));
+    if (extend) tab.range = tab.range || (tab.focus ? { ...tab.focus } : { row: ids[position], col });
+    else tab.range = undefined;
+    tab.selected = [];
+    tab.focus = { row: ids[position], col };
+    tab.page = Math.floor(position / pageSize);
+    revealFocus = true;
+    persist();
+    render();
+  }
+
+  /** Scrolls the grid so the focused cell is visible below the sticky header and right of the row numbers. */
+  function scrollToFocus(grid) {
+    const cell = /** @type {HTMLElement|null} */ (grid.querySelector('td.focus'));
+    if (!cell) return;
+    const g = grid.getBoundingClientRect();
+    const c = cell.getBoundingClientRect();
+    const head = grid.querySelector('thead')?.getBoundingClientRect().height || 0;
+    const rownum = /** @type {HTMLElement|null} */ (cell.parentElement?.firstElementChild);
+    const left = rownum ? rownum.getBoundingClientRect().width : 0;
+    if (c.top < g.top + head) grid.scrollTop -= g.top + head - c.top;
+    else if (c.bottom > g.top + grid.clientHeight) grid.scrollTop += c.bottom - (g.top + grid.clientHeight);
+    if (c.left < g.left + left) grid.scrollLeft -= g.left + left - c.left;
+    else if (c.right > g.left + grid.clientWidth) grid.scrollLeft += c.right - (g.left + grid.clientWidth);
+  }
+
+  /** Arrow keys, Home/End, PageUp/PageDown (Shift extends the cell range), Ctrl/Cmd+A, Enter/F2 and Escape on the grid. */
+  function gridKey(tab, e) {
+    const ids = order(tab);
+    if (!ids.length || !tab.columns.length) return false;
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && e.key.toLowerCase() === 'a') {
+      tab.range = { row: ids[0], col: 0 };
+      moveFocus(tab, ids.length - 1, tab.columns.length - 1, true);
+      return true;
+    }
+    if (mod && !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return false;
+    const f = tab.focus && ids.indexOf(tab.focus.row) >= 0 ? tab.focus : undefined;
+    if (!f) {
+      if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'].includes(e.key)) return false;
+      moveFocus(tab, tab.page * pageSize, 0, false);
+      return true;
+    }
+    const pos = ids.indexOf(f.row);
+    const last = tab.columns.length - 1;
+    switch (e.key) {
+      case 'ArrowUp':
+        moveFocus(tab, mod ? 0 : pos - 1, f.col, e.shiftKey);
+        return true;
+      case 'ArrowDown':
+        moveFocus(tab, mod ? ids.length - 1 : pos + 1, f.col, e.shiftKey);
+        return true;
+      case 'ArrowLeft':
+        moveFocus(tab, pos, mod ? 0 : f.col - 1, e.shiftKey);
+        return true;
+      case 'ArrowRight':
+        moveFocus(tab, pos, mod ? last : f.col + 1, e.shiftKey);
+        return true;
+      case 'Home':
+        moveFocus(tab, mod ? 0 : pos, 0, e.shiftKey);
+        return true;
+      case 'End':
+        moveFocus(tab, mod ? ids.length - 1 : pos, last, e.shiftKey);
+        return true;
+      case 'PageUp':
+        moveFocus(tab, pos - pageSize, f.col, e.shiftKey);
+        return true;
+      case 'PageDown':
+        moveFocus(tab, pos + pageSize, f.col, e.shiftKey);
+        return true;
+      case 'Enter':
+      case 'F2':
+        if (!editableCol(tab, f.col)) return false;
+        startEdit(tab, f.row, f.col);
+        return true;
+      case 'Escape':
+        if (!tab.range && !tab.selected.length) return false;
+        tab.range = undefined;
+        tab.selected = [];
+        persist();
+        render();
+        return true;
+      default:
+        return false;
+    }
   }
 
   function editControls(tab) {
@@ -629,9 +773,19 @@
     render();
   }
 
+  /** Copies the selected rows (TSV with header), else the cell range (values only), else the focused cell or `fallback` rows. */
   function copy(tab, fallback) {
-    const ids = order(tab).filter((i) => tab.selected.includes(i));
-    vscode.postMessage({ type: 'copy', text: tsv(tab, ids.length ? ids : fallback) });
+    const all = order(tab);
+    const ids = all.filter((i) => tab.selected.includes(i));
+    if (ids.length) return vscode.postMessage({ type: 'copy', text: tsv(tab, ids) });
+    const rect = rangeRect(tab, all);
+    if (rect) {
+      const clean = (v) => text(v).replace(/[\t\r\n]+/g, ' ');
+      const lines = all.slice(rect.r0, rect.r1 + 1).map((i) => tab.rows[i].slice(rect.c0, rect.c1 + 1).map(clean).join('\t'));
+      return vscode.postMessage({ type: 'copy', text: lines.join('\n') });
+    }
+    if (!fallback && tab.focus && tab.rows[tab.focus.row]) return vscode.postMessage({ type: 'copy', text: text(tab.rows[tab.focus.row][tab.focus.col]) });
+    if (fallback) vscode.postMessage({ type: 'copy', text: tsv(tab, fallback) });
   }
 
   function saveExcel(tab) {
@@ -653,18 +807,19 @@
     // Embedded next to the SQL editor, keys typed there are not for the grid.
     const focused = document.activeElement;
     if (focused && focused !== document.body && !app.contains(focused)) return;
-    if (e.key === 'F2' && typeof active === 'number' && tabs[active] && tabs[active].focus && !editing) {
-      const tab = tabs[active];
-      startEdit(tab, tab.focus.row, tab.focus.col);
+    if (editing || typeof active !== 'number' || !tabs[active]) return;
+    // Inputs of the page (Keep tabs, the cell editor) keep their keys.
+    if (focused && /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(focused.tagName)) return;
+    const tab = tabs[active];
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c') {
+      if (String(window.getSelection())) return;
+      if (tab.selected.length || tab.focus) {
+        e.preventDefault();
+        copy(tab, undefined);
+      }
       return;
     }
-    if ((e.metaKey || e.ctrlKey) && e.key === 'c' && typeof active === 'number' && tabs[active]) {
-      const tab = tabs[active];
-      if (tab.selected.length && !String(window.getSelection())) {
-        e.preventDefault();
-        copy(tab, []);
-      }
-    }
+    if (gridKey(tab, e)) e.preventDefault();
   });
 
   window.addEventListener('message', (event) => {

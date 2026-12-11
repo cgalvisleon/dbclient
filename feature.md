@@ -34,3 +34,4 @@
 - una conexión se puede marcar como productiva: no se conecta sola, solo de forma manual desde las opciones de la conexión, y tiene un tiempo de conexión después del cual se desconecta y hay que volver a conectarse
 - desde el árbol se puede limpiar una tabla (truncate) con confirmación, sin eliminarla
 - desde el árbol se puede ver el espacio en disco que usan las bases de datos, los esquemas y las tablas (total, datos e índices en MB)
+- en la grilla de resultados se pueden seleccionar celdas o bloques de celdas, navegar con las flechas y copiar los valores

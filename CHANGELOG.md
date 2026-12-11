@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Results grid: click a cell and move with the arrow keys (`Home`/`End`, `PageUp`/`PageDown`, `Ctrl`/`Cmd` + arrow to the edge; pages turn by themselves). `Shift` + arrows or `Shift` + click select a block of cells, `Ctrl`/`Cmd`+`A` all of them, `Escape` clears it, and `Ctrl`/`Cmd`+`C` copies the value or the block as TSV. `Enter` edits an editable cell. Row numbers select whole rows; a cell click no longer selects its row. The grid keeps its scroll position when it redraws.
+
 ## 0.24.0 — 2026-11-23
 
 - **Disk Usage** in the context menu of SQL connections, databases, schemas and tables: opens and runs the engine's size query, in MB, in an editor bound to the node — every database of the server, a database's total and its tables largest first (rows, data, indexes), a schema, or one table. PostgreSQL, MySQL and SQL Server everywhere; Oracle per schema and table (its own schema through `USER_*` views, others need `DBA_*`); SQLite for the whole file.

@@ -135,6 +135,97 @@ describe('results webview grid editing', () => {
   });
 });
 
+describe('results webview cell selection', () => {
+  it('focuses cells, moves with the arrow keys, extends a range and copies it', () => {
+    const dom = new JSDOM('<!doctype html><div id="app"></div>', { runScripts: 'outside-only', pretendToBeVisual: true });
+    const window = dom.window as unknown as Window & typeof globalThis & { acquireVsCodeApi: unknown; eval(code: string): unknown };
+    const posted: { type: string; text?: string }[] = [];
+    window.acquireVsCodeApi = () => ({ postMessage: (m: { type: string }) => posted.push(JSON.parse(JSON.stringify(m))), getState: () => undefined, setState: () => undefined });
+    window.eval(fs.readFileSync(path.join(__dirname, '../../media/l10n.js'), 'utf8'));
+    window.eval(source);
+    const doc = window.document;
+    const post = (data: unknown) => window.dispatchEvent(new window.MessageEvent('message', { data }));
+    const rowsEl = () => [...doc.querySelectorAll<HTMLTableRowElement>('tbody tr')];
+    const cell = (r: number, c: number) => rowsEl()[r].querySelectorAll('td')[c + 1];
+    const click = (el: Element, opts = {}) => el.dispatchEvent(new window.MouseEvent('click', { bubbles: true, ...opts }));
+    const key = (k: string, opts = {}) => {
+      const e = new window.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...opts });
+      doc.body.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    const focusText = () => doc.querySelector('td.focus')?.textContent;
+    const pager = () => doc.querySelector('.pager')!.textContent;
+    const copied = () => posted.filter((m) => m.type === 'copy').pop()?.text;
+
+    post({ type: 'run', title: 'c', pageSize: 2 });
+    post({ type: 'result', tab: { title: 'q', sql: 'q', columns: [{ name: 'a' }, { name: 'b' }, { name: 'c' }], rows: [[1, 'x', null], [2, 'y', 'p'], [3, 'z', 'q']], rowCount: 3, truncated: false, durationMs: 0 } });
+
+    // Arrows start at the first cell of the page; a click focuses a cell without selecting its row.
+    assert.ok(key('ArrowDown'), 'arrow handled');
+    assert.strictEqual(focusText(), '1');
+    click(cell(0, 1));
+    assert.strictEqual(focusText(), 'x');
+    assert.ok(!doc.querySelector('tr.selected'), 'cell click does not select the row');
+    key('ArrowRight');
+    assert.strictEqual(focusText(), 'NULL');
+    key('ArrowRight');
+    assert.strictEqual(focusText(), 'NULL', 'stops at the last column');
+    key('ArrowDown');
+    assert.strictEqual(focusText(), 'p');
+    // Moving past the page turns it.
+    key('ArrowDown');
+    assert.strictEqual(pager(), '3–3 of 3');
+    assert.strictEqual(focusText(), 'q');
+    key('Home', { ctrlKey: true });
+    assert.strictEqual(pager(), '1–2 of 3');
+    assert.strictEqual(focusText(), '1');
+
+    // Cmd/Ctrl+C copies the focused value; Shift+arrows grow a range that copies as TSV without header.
+    key('ArrowRight');
+    key('c', { metaKey: true });
+    assert.strictEqual(copied(), 'x');
+    key('ArrowRight', { shiftKey: true });
+    key('ArrowDown', { shiftKey: true });
+    assert.strictEqual(doc.querySelectorAll('td.in-range').length, 4);
+    key('c', { ctrlKey: true });
+    assert.strictEqual(copied(), 'x\t\ny\tp');
+    // Shift+click extends from the anchor; Escape clears the range.
+    click(cell(0, 0));
+    click(cell(1, 2), { shiftKey: true });
+    assert.strictEqual(doc.querySelectorAll('td.in-range').length, 6);
+    assert.ok(key('Escape'));
+    assert.strictEqual(doc.querySelectorAll('td.in-range').length, 0);
+
+    // Row numbers select rows (Shift for a span); copy then gives the rows with the header.
+    click(rowsEl()[0].querySelector('td.rownum')!);
+    click(rowsEl()[1].querySelector('td.rownum')!, { shiftKey: true });
+    assert.strictEqual(doc.querySelectorAll('tr.selected').length, 2);
+    key('c', { metaKey: true });
+    assert.strictEqual(copied(), 'a\tb\tc\n1\tx\t\n2\ty\tp');
+
+    // Ctrl/Cmd+A selects every cell of the result.
+    key('a', { metaKey: true });
+    key('c', { metaKey: true });
+    assert.strictEqual(copied(), '1\tx\t\n2\ty\tp\n3\tz\tq');
+  });
+
+  it('opens the editor with Enter on an editable cell', () => {
+    const dom = new JSDOM('<!doctype html><div id="app"></div>', { runScripts: 'outside-only', pretendToBeVisual: true });
+    const window = dom.window as unknown as Window & typeof globalThis & { acquireVsCodeApi: unknown; eval(code: string): unknown };
+    window.acquireVsCodeApi = () => ({ postMessage: () => undefined, getState: () => undefined, setState: () => undefined });
+    window.eval(fs.readFileSync(path.join(__dirname, '../../media/l10n.js'), 'utf8'));
+    window.eval(source);
+    const doc = window.document;
+    window.dispatchEvent(new window.MessageEvent('message', { data: { type: 'run', title: 'c', pageSize: 100 } }));
+    window.dispatchEvent(new window.MessageEvent('message', { data: { type: 'result', tab: { title: 'q', sql: 'q', columns: [{ name: 'id' }, { name: 'name' }], rows: [[1, 'a']], rowCount: 1, truncated: false, durationMs: 0,
+      edit: { id: 1, columns: ['id', 'name'], key: [0], table: 't' } } } }));
+    doc.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    doc.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    doc.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    assert.strictEqual(doc.querySelector<HTMLInputElement>('.cell-input')?.value, 'a');
+  });
+});
+
 describe('results webview tabs', () => {
   it('keeps Output first, piles up result tabs across runs and reorders them by dragging', () => {
     const dom = new JSDOM('<!doctype html><div id="app"></div>', { runScripts: 'outside-only', pretendToBeVisual: true });

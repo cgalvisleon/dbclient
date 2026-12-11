@@ -59,7 +59,7 @@
   "Copied to the clipboard.": "Copiado al portapapeles.",
   "Copy": "Copiar",
   "Copy payload": "Copiar payload",
-  "Copy selected rows (or the page) as TSV": "Copiar las filas seleccionadas (o la página) como TSV",
+  "Copy the selected rows or cells (or the page) as TSV": "Copiar las filas o celdas seleccionadas (o la página) como TSV",
   "Copy the selection, or the whole file when nothing is selected": "Copiar la selección, o todo el archivo si no hay selección",
   "Could not drop {0}: {1}": "No se pudo eliminar {0}: {1}",
   "Could not save the changes: {0}": "No se pudieron guardar los cambios: {0}",
