@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.25.0 — 2026-12-11
 
 - Results grid: click a cell and move with the arrow keys (`Home`/`End`, `PageUp`/`PageDown`, `Ctrl`/`Cmd` + arrow to the edge; pages turn by themselves). `Shift` + arrows or `Shift` + click select a block of cells, `Ctrl`/`Cmd`+`A` all of them, `Escape` clears it, and `Ctrl`/`Cmd`+`C` copies the value or the block as TSV. `Enter` edits an editable cell. Row numbers select whole rows; a cell click no longer selects its row. The grid keeps its scroll position when it redraws.
 
