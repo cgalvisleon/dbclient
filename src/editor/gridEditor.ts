@@ -3,8 +3,8 @@ import { CatalogCache } from '../connections/catalog';
 import { ConnectionManager } from '../connections/manager';
 import { ParamValue, StatementResult, TableInfo } from '../drivers/types';
 import { editMapping, resultColumnMapping } from '../sql/editable';
-import { GridChange, gridStatements, rowSql, RowSqlKind } from '../sql/generate';
-import { singleTableSelect } from '../sql/parse';
+import { GridChange, gridStatements, rowsSql, RowSqlKind } from '../sql/generate';
+import { singleTableSelect, tableReferences } from '../sql/parse';
 import { toCell } from '../webviews/cells';
 import { ResultsSink, ResultsView } from '../webviews/resultsView';
 import { Binding, DocumentBindings } from './bindings';
@@ -37,7 +37,20 @@ export interface GridRowChange {
   values?: Record<number, ParamValue>;
 }
 
+/** A result whose rows can become SQL even though it does not map onto one table. */
+interface LooseContext {
+  connectionId: string;
+  database?: string;
+  dialect: string;
+  /** Result column names and types. */
+  names: string[];
+  types: (string | undefined)[];
+  /** The first table the query reads, offered as the target. */
+  guess?: string;
+}
+
 const MAX_CONTEXTS = 200;
+const KIND_LABELS: Record<RowSqlKind, string> = { insert: 'INSERT', update: 'UPDATE', delete: 'DELETE' };
 
 /**
  * Makes single-table results editable (NetBeans-style): decides which result columns map to
@@ -47,6 +60,7 @@ const MAX_CONTEXTS = 200;
  */
 export class GridEditor {
   private readonly contexts = new Map<number, EditContext>();
+  private readonly loose = new Map<number, LooseContext>();
   private nextId = 1;
 
   constructor(
@@ -56,58 +70,171 @@ export class GridEditor {
     private readonly bindings: DocumentBindings,
   ) {
     results.onCommit((sink, editId, changes) => this.commit(sink, editId, changes));
-    results.onRowSql((source, kind, row) => this.rowSql(source, kind, row));
+    results.onRowSql((source, kind, rows) => this.rowSql(source, kind, rows));
   }
 
   /**
-   * Edit info for a result, or a reason it stays read-only, plus `source` (for row SQL) when
-   * its columns map onto one table; nothing when it is not a single-table SELECT.
+   * Edit info for a result, or a reason it stays read-only, plus `source` (for row SQL): every
+   * result gets one; when its columns do not map onto one table, the SQL asks for the table.
    */
   async prepare(binding: Binding, dialect: string, sql: string, result: StatementResult): Promise<{ edit?: GridEdit; readOnly?: string; source?: number }> {
+    if (!result.columns.length) {
+      return {};
+    }
     const select = singleTableSelect(sql);
-    if (!select || !result.columns.length) {
-      return {};
-    }
     try {
-      const table = await this.catalog.resolve(binding.connectionId, binding.database, select.table.schema, select.table.name, select.table.quoted);
-      const info = table && (await this.catalog.describe(binding.connectionId, { database: binding.database, schema: table.schema, name: table.name }));
-      if (!info) {
-        return {};
+      const table = select && (await this.catalog.resolve(binding.connectionId, binding.database, select.table.schema, select.table.name, select.table.quoted));
+      const info = select && table && (await this.catalog.describe(binding.connectionId, { database: binding.database, schema: table.schema, name: table.name }));
+      if (select && info) {
+        const names = result.columns.map((c) => c.name);
+        const mapping = editMapping(select, names, info);
+        const columns = 'reason' in mapping ? resultColumnMapping(select, names, info) : mapping.columns;
+        if (columns?.some(Boolean)) {
+          const id = this.register();
+          const tableName = [info.ref.schema, info.ref.name].filter(Boolean).join('.');
+          this.contexts.set(id, { connectionId: binding.connectionId, database: binding.database, dialect, info, sql, columns, table: tableName });
+          return 'reason' in mapping ? { readOnly: mapping.reason, source: id } : { edit: { id, ...mapping, table: tableName }, source: id };
+        }
+        if ('reason' in mapping) {
+          return { readOnly: mapping.reason, ...this.looseSource(binding, dialect, sql, result) };
+        }
       }
-      const names = result.columns.map((c) => c.name);
-      const mapping = editMapping(select, names, info);
-      const columns = 'reason' in mapping ? resultColumnMapping(select, names, info) : mapping.columns;
-      if (!columns?.some(Boolean)) {
-        return 'reason' in mapping ? { readOnly: mapping.reason } : {};
-      }
-      const id = this.nextId++;
-      const tableName = [info.ref.schema, info.ref.name].filter(Boolean).join('.');
-      this.contexts.set(id, { connectionId: binding.connectionId, database: binding.database, dialect, info, sql, columns, table: tableName });
-      if (this.contexts.size > MAX_CONTEXTS) {
-        this.contexts.delete(this.contexts.keys().next().value!);
-      }
-      return 'reason' in mapping ? { readOnly: mapping.reason, source: id } : { edit: { id, ...mapping, table: tableName }, source: id };
     } catch {
-      return {};
+      // Falls back to SQL that asks for the table.
     }
+    return this.looseSource(binding, dialect, sql, result);
   }
 
-  /** Opens an INSERT, UPDATE or DELETE of one result row (values by result column) in a new editor bound to the result's connection. */
-  private async rowSql(source: number, kind: RowSqlKind, row: ParamValue[]): Promise<void> {
+  private looseSource(binding: Binding, dialect: string, sql: string, result: StatementResult): { source: number } {
+    const id = this.register();
+    const first = tableReferences(sql)[0];
+    this.loose.set(id, {
+      connectionId: binding.connectionId,
+      database: binding.database,
+      dialect,
+      names: result.columns.map((c) => c.name),
+      types: result.columns.map((c) => c.type),
+      guess: first && [first.schema, first.name].filter(Boolean).join('.'),
+    });
+    return { source: id };
+  }
+
+  /** A new context id; the oldest contexts are forgotten past MAX_CONTEXTS. */
+  private register(): number {
+    const id = this.nextId++;
+    for (const map of [this.contexts, this.loose] as Map<number, unknown>[]) {
+      const stale = [...map.keys()].filter((k) => k <= id - MAX_CONTEXTS);
+      stale.forEach((k) => map.delete(k));
+    }
+    return id;
+  }
+
+  /**
+   * Opens one INSERT, UPDATE or DELETE per result row (values by result column) in a new editor
+   * bound to the result's connection; without `kind` it asks which.
+   */
+  private async rowSql(source: number, kind: RowSqlKind | undefined, rows: ParamValue[][]): Promise<void> {
     const context = this.contexts.get(source);
-    if (!context) {
+    const loose = this.loose.get(source);
+    if ((!context && !loose) || !rows.length) {
+      if (!rows.length) {
+        return;
+      }
       vscode.window.showWarningMessage(t('Run the query again to generate SQL from its rows.'));
       return;
     }
-    const values: Record<string, ParamValue> = {};
-    context.columns.forEach((column, i) => {
-      if (column) {
-        values[column] = row[i] ?? null;
+    if (!kind) {
+      const count = rows.length === 1 ? t('1 row') : t('{0} rows', rows.length);
+      const picked = await vscode.window.showQuickPick(
+        (['insert', 'update', 'delete'] as RowSqlKind[]).map((k) => ({ label: KIND_LABELS[k], description: count, statement: k })),
+        { placeHolder: t('Generate SQL for {0}', count) },
+      );
+      if (!picked) {
+        return;
       }
+      kind = picked.statement;
+    }
+    const target = context ? { ...context, key: undefined, dropped: [] as string[] } : await this.looseTarget(loose!, kind);
+    if (!target) {
+      return;
+    }
+    const values = rows.map((row) => {
+      const byName: Record<string, ParamValue> = {};
+      target.columns.forEach((column, i) => {
+        if (column) {
+          byName[column] = row[i] ?? null;
+        }
+      });
+      return byName;
     });
-    const doc = await vscode.workspace.openTextDocument({ language: 'sql', content: `${rowSql(kind, context.info, context.dialect, values)}\n` });
-    await this.bindings.set(doc, { connectionId: context.connectionId, database: context.database });
+    const note = target.dropped.length ? `-- ${t('Not columns of {0}: {1}', target.info.ref.name, target.dropped.join(', '))}\n` : '';
+    const sql = note + rowsSql(kind, target.info, target.dialect, values, target.key);
+    const doc = await vscode.workspace.openTextDocument({ language: 'sql', content: `${sql}\n` });
+    await this.bindings.set(doc, { connectionId: target.connectionId, database: target.database });
     await showSqlDocument(doc);
+  }
+
+  /**
+   * Table, column mapping and key for rows of a result that spans several tables or has
+   * computed columns: asks for the table (the first one the query reads is offered); columns
+   * missing from a known table are dropped, and UPDATE/DELETE ask for the key when the result
+   * lacks the primary key.
+   */
+  private async looseTarget(context: LooseContext, kind: RowSqlKind) {
+    const typed = await vscode.window.showInputBox({
+      title: t('Generate {0}', KIND_LABELS[kind]),
+      prompt: t('Table the statements are for (schema.table)'),
+      value: context.guess ?? '',
+      validateInput: (v) => (v.trim() ? undefined : t('Enter a table name')),
+    });
+    if (!typed?.trim()) {
+      return undefined;
+    }
+    const ref = tableReferences(`SELECT * FROM ${typed.trim()}`)[0] ?? { name: typed.trim(), quoted: false };
+    let info: TableInfo | undefined;
+    try {
+      const found = await this.catalog.resolve(context.connectionId, context.database, ref.schema, ref.name, ref.quoted);
+      info = found && (await this.catalog.describe(context.connectionId, { database: context.database, schema: found.schema, name: found.name }));
+    } catch {
+      info = undefined;
+    }
+    // A table the catalog does not know: the result columns, as they are.
+    info ??= {
+      ref: { schema: ref.schema, name: ref.name },
+      kind: 'table',
+      columns: context.names.map((name, i) => ({ name, type: context.types[i] ?? '', nullable: true, primaryKey: false })),
+      primaryKey: [],
+      indexes: [],
+    };
+    const known = new Map(info.columns.map((c) => [c.name.toLowerCase(), c.name]));
+    const seen = new Set<string>();
+    const columns = context.names.map((name) => {
+      const column = known.get(name.toLowerCase());
+      if (!column || seen.has(column)) {
+        return null;
+      }
+      seen.add(column);
+      return column;
+    });
+    const dropped = context.names.filter((_, i) => !columns[i]);
+    if (!columns.some(Boolean)) {
+      vscode.window.showWarningMessage(t('No column of the result belongs to {0}.', typed.trim()));
+      return undefined;
+    }
+    let key: string[] | undefined;
+    const present = columns.filter((c): c is string => Boolean(c));
+    if (kind !== 'insert' && !(info.primaryKey.length && info.primaryKey.every((k) => present.includes(k)))) {
+      const guess = new Set(present.filter((c) => /^_?id$/i.test(c)));
+      const picked = await vscode.window.showQuickPick(
+        present.map((c) => ({ label: c, picked: guess.has(c) })),
+        { canPickMany: true, title: t('Generate {0}', KIND_LABELS[kind]), placeHolder: t('Columns that identify each row (none: every column)') },
+      );
+      if (!picked) {
+        return undefined;
+      }
+      key = picked.map((p) => p.label);
+    }
+    return { connectionId: context.connectionId, database: context.database, dialect: context.dialect, info, columns, key, dropped };
   }
 
   private async commit(sink: ResultsSink, editId: number, changes: GridRowChange[]): Promise<void> {

@@ -197,8 +197,9 @@ describe('results webview cell selection', () => {
     assert.strictEqual(doc.querySelectorAll('td.in-range').length, 0);
 
     // Row numbers select rows (Shift for a span); copy then gives the rows with the header.
-    click(rowsEl()[0].querySelector('td.rownum')!);
-    click(rowsEl()[1].querySelector('td.rownum')!, { shiftKey: true });
+    const down = (el: Element, opts = {}) => el.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, buttons: 1, ...opts }));
+    down(rowsEl()[0].querySelector('td.rownum')!);
+    down(rowsEl()[1].querySelector('td.rownum')!, { shiftKey: true });
     assert.strictEqual(doc.querySelectorAll('tr.selected').length, 2);
     key('c', { metaKey: true });
     assert.strictEqual(copied(), 'a\tb\tc\n1\tx\t\n2\ty\tp');
@@ -301,6 +302,10 @@ describe('results webview output and cell menu', () => {
     const doc = window.document;
     const post = (data: unknown) => window.dispatchEvent(new window.MessageEvent('message', { data }));
     const labels = () => [...doc.querySelectorAll('.tabbar .tab span:first-child')].map((x) => x.textContent);
+    const rowsEl = () => [...doc.querySelectorAll<HTMLTableRowElement>('tbody tr')];
+    const down = (el: Element, opts = {}) => el.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, buttons: 1, ...opts }));
+    const up = () => doc.dispatchEvent(new window.MouseEvent('mouseup', { bubbles: true }));
+    const click = (el: Element) => el.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
     const columns = [{ name: 'id' }, { name: 'name' }];
     const result = (title: string, extra = {}) =>
       post({ type: 'result', tab: { title, sql: title, columns, rows: [[1, 'a\tb'], [2, null]], rowCount: 2, truncated: false, durationMs: 1, ...extra } });
@@ -332,7 +337,34 @@ describe('results webview output and cell menu', () => {
       { type: 'copy', text: 'a\tb' },
       { type: 'copy', text: 'id\tname\n2\t' },
       { type: 'copy', text: '{\n  "id": 2,\n  "name": null\n}' },
-      { type: 'rowSql', source: 4, kind: 'update', row: [1, 'a\tb'] },
+      { type: 'rowSql', source: 4, kind: 'update', rows: [[1, 'a\tb']] },
     ], 'a tab without source sends no SQL');
+
+    // The # header selects every row; the menu then acts on the selection when the row is in it.
+    posted.length = 0;
+    click(doc.querySelector('th.rownum')!);
+    assert.strictEqual(doc.querySelectorAll('tr.selected').length, 2);
+    post({ type: 'rowAction', action: 'delete', seq: 2, row: 1, col: 0 });
+    // SQL… sends the selection, or every row when none is selected.
+    const sqlButton = () => [...doc.querySelectorAll('button')].find((b) => b.textContent === 'SQL…')!;
+    click(sqlButton());
+    click(doc.querySelector('th.rownum')!);
+    assert.strictEqual(doc.querySelectorAll('tr.selected').length, 0, 'header again clears');
+    down(rowsEl()[1].querySelector('td.rownum')!);
+    up();
+    click(sqlButton());
+    assert.deepStrictEqual(posted.slice(0, 3), [
+      { type: 'rowSql', source: 4, kind: 'delete', rows: [[1, 'a\tb'], [2, null]] },
+      { type: 'rowSql', source: 4, rows: [[1, 'a\tb'], [2, null]] },
+      { type: 'rowSql', source: 4, rows: [[2, null]] },
+    ]);
+
+    // Dragging over the row numbers with the button down selects the span.
+    down(rowsEl()[0].querySelector('td.rownum')!);
+    rowsEl()[1].querySelector('td.rownum')!.dispatchEvent(new window.MouseEvent('mouseenter', { buttons: 1 }));
+    up();
+    assert.strictEqual(doc.querySelectorAll('tr.selected').length, 2, 'drag selects both rows');
+    post({ type: 'select', tab: 0 });
+    assert.ok(!doc.querySelector('.toolbar button[title^="Generate"]'), 'no SQL… without a source');
   });
 });

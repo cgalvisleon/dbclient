@@ -2,7 +2,7 @@
   "name": "dbclient",
   "displayName": "DB Client: SQL, Redis & NATS",
   "description": "%extension.description%",
-  "version": "0.25.0",
+  "version": "0.26.0",
   "publisher": "cgalvisleon",
   "engines": {
     "vscode": "^1.90.0"
@@ -22,6 +22,8 @@
     "oracle",
     "sqlite",
     "redis",
+    "mongodb",
+    "mongo",
     "nats",
     "jetstream",
     "sql editor",
@@ -43,7 +45,8 @@
   "main": "./dist/extension.js",
   "activationEvents": [
     "onLanguage:sql",
-    "onLanguage:redis"
+    "onLanguage:redis",
+    "onLanguage:mongodb"
   ],
   "contributes": {
     "viewsContainers": {
@@ -526,12 +529,12 @@
       "view/item/context": [
         {
           "command": "dbclient.newQuery",
-          "when": "view == dbclient.connections && viewItem =~ /^(connection|database)\\b/ && viewItem =~ /\\b(sql|kv)\\b/",
+          "when": "view == dbclient.connections && viewItem =~ /^(connection|database)\\b/ && viewItem =~ /\\b(sql|kv|document)\\b/",
           "group": "inline@1"
         },
         {
           "command": "dbclient.showHistory",
-          "when": "view == dbclient.connections && viewItem =~ /^connection\\b/ && viewItem =~ /\\b(sql|kv)\\b/",
+          "when": "view == dbclient.connections && viewItem =~ /^connection\\b/ && viewItem =~ /\\b(sql|kv|document)\\b/",
           "group": "1_query@1"
         },
         {
@@ -551,7 +554,7 @@
         },
         {
           "command": "dbclient.newQuery",
-          "when": "view == dbclient.connections && viewItem =~ /^(connection|database)\\b/ && viewItem =~ /\\b(sql|kv)\\b/",
+          "when": "view == dbclient.connections && viewItem =~ /^(connection|database)\\b/ && viewItem =~ /\\b(sql|kv|document)\\b/",
           "group": "1_query@1"
         },
         {
@@ -756,17 +759,17 @@
         },
         {
           "command": "dbclient.openData",
-          "when": "view == dbclient.connections && viewItem =~ /^(table|view) sql\\b/",
+          "when": "view == dbclient.connections && viewItem =~ /^(table|view) (sql|document)\\b/",
           "group": "inline@1"
         },
         {
           "command": "dbclient.openData",
-          "when": "view == dbclient.connections && viewItem =~ /^(table|view) sql\\b/",
+          "when": "view == dbclient.connections && viewItem =~ /^(table|view) (sql|document)\\b/",
           "group": "0_table@1"
         },
         {
           "command": "dbclient.openSql",
-          "when": "view == dbclient.connections && viewItem =~ /^(table|view) sql\\b/",
+          "when": "view == dbclient.connections && viewItem =~ /^(table|view) (sql|document)\\b/",
           "group": "0_table@2"
         },
         {
@@ -821,7 +824,7 @@
         },
         {
           "command": "dbclient.drop",
-          "when": "view == dbclient.connections && (viewItem =~ /^(table|view|schema) sql\\b/ || viewItem =~ /^database sql mysql\\b/)",
+          "when": "view == dbclient.connections && (viewItem =~ /^(table|view|schema) sql\\b/ || viewItem =~ /^database sql mysql\\b/ || viewItem =~ /^(table|view|database) document\\b/)",
           "group": "9_drop@1"
         },
         {
@@ -870,27 +873,27 @@
       "editor/title": [
         {
           "command": "dbclient.cancelQuery",
-          "when": "resourceLangId == sql && (activeEditor == workbench.editors.files.textFileEditor || activeEditor == workbench.editors.textResourceEditor) && dbclient.queryRunning",
+          "when": "(resourceLangId == sql || resourceLangId == mongodb) && (activeEditor == workbench.editors.files.textFileEditor || activeEditor == workbench.editors.textResourceEditor) && dbclient.queryRunning",
           "group": "navigation@0"
         },
         {
           "command": "dbclient.runFile",
-          "when": "(resourceLangId == sql || resourceLangId == redis) && (activeEditor == workbench.editors.files.textFileEditor || activeEditor == workbench.editors.textResourceEditor)",
+          "when": "(resourceLangId == sql || resourceLangId == redis || resourceLangId == mongodb) && (activeEditor == workbench.editors.files.textFileEditor || activeEditor == workbench.editors.textResourceEditor)",
           "group": "navigation@1"
         },
         {
           "command": "dbclient.runStatement",
-          "when": "(resourceLangId == sql || resourceLangId == redis) && (activeEditor == workbench.editors.files.textFileEditor || activeEditor == workbench.editors.textResourceEditor)",
+          "when": "(resourceLangId == sql || resourceLangId == redis || resourceLangId == mongodb) && (activeEditor == workbench.editors.files.textFileEditor || activeEditor == workbench.editors.textResourceEditor)",
           "group": "navigation@2"
         },
         {
           "command": "dbclient.connect",
-          "when": "(resourceLangId == sql || resourceLangId == redis) && (activeEditor == workbench.editors.files.textFileEditor || activeEditor == workbench.editors.textResourceEditor) && dbclient.editorBound && !dbclient.editorConnected",
+          "when": "(resourceLangId == sql || resourceLangId == redis || resourceLangId == mongodb) && (activeEditor == workbench.editors.files.textFileEditor || activeEditor == workbench.editors.textResourceEditor) && dbclient.editorBound && !dbclient.editorConnected",
           "group": "navigation@3"
         },
         {
           "command": "dbclient.disconnect",
-          "when": "(resourceLangId == sql || resourceLangId == redis) && (activeEditor == workbench.editors.files.textFileEditor || activeEditor == workbench.editors.textResourceEditor) && dbclient.editorConnected",
+          "when": "(resourceLangId == sql || resourceLangId == redis || resourceLangId == mongodb) && (activeEditor == workbench.editors.files.textFileEditor || activeEditor == workbench.editors.textResourceEditor) && dbclient.editorConnected",
           "group": "navigation@3"
         },
         {
@@ -900,37 +903,37 @@
         },
         {
           "command": "dbclient.copyQuery",
-          "when": "(resourceLangId == sql || resourceLangId == redis) && (activeEditor == workbench.editors.files.textFileEditor || activeEditor == workbench.editors.textResourceEditor)",
+          "when": "(resourceLangId == sql || resourceLangId == redis || resourceLangId == mongodb) && (activeEditor == workbench.editors.files.textFileEditor || activeEditor == workbench.editors.textResourceEditor)",
           "group": "navigation@5"
         },
         {
           "command": "dbclient.pasteQuery",
-          "when": "(resourceLangId == sql || resourceLangId == redis) && (activeEditor == workbench.editors.files.textFileEditor || activeEditor == workbench.editors.textResourceEditor)",
+          "when": "(resourceLangId == sql || resourceLangId == redis || resourceLangId == mongodb) && (activeEditor == workbench.editors.files.textFileEditor || activeEditor == workbench.editors.textResourceEditor)",
           "group": "navigation@6"
         },
         {
           "command": "dbclient.runSelection",
-          "when": "(resourceLangId == sql || resourceLangId == redis) && (activeEditor == workbench.editors.files.textFileEditor || activeEditor == workbench.editors.textResourceEditor)",
+          "when": "(resourceLangId == sql || resourceLangId == redis || resourceLangId == mongodb) && (activeEditor == workbench.editors.files.textFileEditor || activeEditor == workbench.editors.textResourceEditor)",
           "group": "0_run@1"
         },
         {
           "command": "dbclient.selectConnection",
-          "when": "(resourceLangId == sql || resourceLangId == redis) && (activeEditor == workbench.editors.files.textFileEditor || activeEditor == workbench.editors.textResourceEditor)",
+          "when": "(resourceLangId == sql || resourceLangId == redis || resourceLangId == mongodb) && (activeEditor == workbench.editors.files.textFileEditor || activeEditor == workbench.editors.textResourceEditor)",
           "group": "1_connection@1"
         },
         {
           "command": "dbclient.showHistory",
-          "when": "(resourceLangId == sql || resourceLangId == redis) && (activeEditor == workbench.editors.files.textFileEditor || activeEditor == workbench.editors.textResourceEditor)",
+          "when": "(resourceLangId == sql || resourceLangId == redis || resourceLangId == mongodb) && (activeEditor == workbench.editors.files.textFileEditor || activeEditor == workbench.editors.textResourceEditor)",
           "group": "2_history@1"
         },
         {
           "command": "dbclient.exportQuery",
-          "when": "(resourceLangId == sql || resourceLangId == redis) && (activeEditor == workbench.editors.files.textFileEditor || activeEditor == workbench.editors.textResourceEditor)",
+          "when": "(resourceLangId == sql || resourceLangId == redis || resourceLangId == mongodb) && (activeEditor == workbench.editors.files.textFileEditor || activeEditor == workbench.editors.textResourceEditor)",
           "group": "3_file@1"
         },
         {
           "command": "dbclient.importQuery",
-          "when": "(resourceLangId == sql || resourceLangId == redis) && (activeEditor == workbench.editors.files.textFileEditor || activeEditor == workbench.editors.textResourceEditor)",
+          "when": "(resourceLangId == sql || resourceLangId == redis || resourceLangId == mongodb) && (activeEditor == workbench.editors.files.textFileEditor || activeEditor == workbench.editors.textResourceEditor)",
           "group": "3_file@2"
         },
         {
@@ -946,27 +949,27 @@
         },
         {
           "command": "dbclient.runStatement",
-          "when": "editorLangId == sql || editorLangId == redis"
+          "when": "editorLangId == sql || editorLangId == redis || editorLangId == mongodb"
         },
         {
           "command": "dbclient.runSelection",
-          "when": "editorLangId == sql || editorLangId == redis"
+          "when": "editorLangId == sql || editorLangId == redis || editorLangId == mongodb"
         },
         {
           "command": "dbclient.copyQuery",
-          "when": "editorLangId == sql || editorLangId == redis"
+          "when": "editorLangId == sql || editorLangId == redis || editorLangId == mongodb"
         },
         {
           "command": "dbclient.pasteQuery",
-          "when": "editorLangId == sql || editorLangId == redis"
+          "when": "editorLangId == sql || editorLangId == redis || editorLangId == mongodb"
         },
         {
           "command": "dbclient.exportQuery",
-          "when": "editorLangId == sql || editorLangId == redis"
+          "when": "editorLangId == sql || editorLangId == redis || editorLangId == mongodb"
         },
         {
           "command": "dbclient.importQuery",
-          "when": "editorLangId == sql || editorLangId == redis"
+          "when": "editorLangId == sql || editorLangId == redis || editorLangId == mongodb"
         },
         {
           "command": "dbclient.results.copyValue",
@@ -1014,11 +1017,11 @@
         },
         {
           "command": "dbclient.run",
-          "when": "editorLangId == sql || editorLangId == redis"
+          "when": "editorLangId == sql || editorLangId == redis || editorLangId == mongodb"
         },
         {
           "command": "dbclient.runFile",
-          "when": "editorLangId == sql || editorLangId == redis"
+          "when": "editorLangId == sql || editorLangId == redis || editorLangId == mongodb"
         },
         {
           "command": "dbclient.renameFolder",
@@ -1128,13 +1131,13 @@
         "command": "dbclient.run",
         "key": "ctrl+enter",
         "mac": "cmd+enter",
-        "when": "editorTextFocus && (editorLangId == sql || editorLangId == redis)"
+        "when": "editorTextFocus && (editorLangId == sql || editorLangId == redis || editorLangId == mongodb)"
       },
       {
         "command": "dbclient.runFile",
         "key": "ctrl+shift+enter",
         "mac": "cmd+shift+enter",
-        "when": "editorTextFocus && (editorLangId == sql || editorLangId == redis)"
+        "when": "editorTextFocus && (editorLangId == sql || editorLangId == redis || editorLangId == mongodb)"
       }
     ],
     "configuration": {
@@ -1219,6 +1222,17 @@
           ".redis"
         ],
         "configuration": "./syntaxes/redis.language-configuration.json"
+      },
+      {
+        "id": "mongodb",
+        "aliases": [
+          "MongoDB",
+          "mongodb"
+        ],
+        "extensions": [
+          ".mongodb"
+        ],
+        "configuration": "./syntaxes/mongodb.language-configuration.json"
       }
     ],
     "grammars": [
@@ -1226,6 +1240,11 @@
         "language": "redis",
         "scopeName": "source.redis",
         "path": "./syntaxes/redis.tmLanguage.json"
+      },
+      {
+        "language": "mongodb",
+        "scopeName": "source.mongodb",
+        "path": "./syntaxes/mongodb.tmLanguage.json"
       }
     ],
     "submenus": [
@@ -1262,6 +1281,7 @@
   },
   "dependencies": {
     "ioredis": "^6.0.0",
+    "mongodb": "^6.22.0",
     "mssql": "^12.7.4",
     "mysql2": "^3.24.5",
     "nats": "^2.29.3",

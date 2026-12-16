@@ -14,6 +14,9 @@ import { inSqlEditor, showSqlDocument, SQL_EDITOR_VIEW_TYPE, SqlEditorProvider }
 import { closeDocumentTabs, reopenWith } from './editor/tabs';
 import { activeSqlEditorUri } from './editor/sqlDocument';
 import { RedisRunner } from './editor/redisRunner';
+import { MongoRunner } from './editor/mongoRunner';
+import { MongoActions } from './editor/mongoActions';
+import { MongoCompletionProvider } from './completion/mongoCompletion';
 import { SqlRunner } from './editor/sqlRunner';
 import { TableActions, TemplateKind } from './editor/tableActions';
 import { colorLabel, CONNECTION_COLORS, ConnectionColor, initIcons } from './icons';
@@ -98,6 +101,8 @@ export function activate(context: vscode.ExtensionContext): DbClientInternals {
   const sqlEditors = new SqlEditorProvider(context.extensionUri, { manager, bindings, runner, results, history: historyPicker, completion: sqlCompletion });
   const tableActions = new TableActions(manager, bindings, catalog, results, runner);
   const redisRunner = new RedisRunner(manager, bindings, results, history);
+  const mongoRunner = new MongoRunner(manager, bindings, results, history);
+  const mongoActions = new MongoActions(manager, bindings, mongoRunner);
   const natsConsoles = new NatsConsoles(context.extensionUri, manager);
 
   // Shows "Change Folder Color…" in the Command Palette only when there is a folder.
@@ -107,6 +112,7 @@ export function activate(context: vscode.ExtensionContext): DbClientInternals {
 
   const sqlDocs: vscode.DocumentSelector = [{ language: 'sql' }];
   const redisDocs: vscode.DocumentSelector = [{ language: 'redis' }];
+  const mongoDocs: vscode.DocumentSelector = [{ language: 'mongodb' }];
   context.subscriptions.push(
     store.watch(),
     sqlFiles.watch(),
@@ -118,6 +124,7 @@ export function activate(context: vscode.ExtensionContext): DbClientInternals {
     runner,
     catalog,
     redisRunner,
+    mongoRunner,
     natsConsoles,
     vscode.window.createTreeView('dbclient.connections', {
       treeDataProvider: tree,
@@ -131,9 +138,10 @@ export function activate(context: vscode.ExtensionContext): DbClientInternals {
       supportsMultipleEditorsPerDocument: false,
     }),
     vscode.languages.registerCompletionItemProvider(sqlDocs, sqlCompletion, '.', ' '),
-    vscode.languages.registerCodeLensProvider([...sqlDocs, ...redisDocs], new ConnectionCodeLens(bindings, manager, runner)),
+    vscode.languages.registerCodeLensProvider([...sqlDocs, ...redisDocs, ...mongoDocs], new ConnectionCodeLens(bindings, manager, runner)),
     vscode.languages.registerCodeLensProvider(sqlDocs, new RunCodeLens(bindings, manager, runner)),
     vscode.languages.registerCompletionItemProvider(redisDocs, new RedisCompletionProvider(manager, bindings), ' ', ':'),
+    vscode.languages.registerCompletionItemProvider(mongoDocs, new MongoCompletionProvider(manager, bindings), '.', '$'),
   );
 
   // Editor title bar: Connect or Disconnect, and Cancel, follow the active editor's connection and run.
@@ -142,7 +150,7 @@ export function activate(context: vscode.ExtensionContext): DbClientInternals {
     const binding = doc && bindings.get(doc);
     void vscode.commands.executeCommand('setContext', 'dbclient.editorBound', Boolean(binding));
     void vscode.commands.executeCommand('setContext', 'dbclient.editorConnected', Boolean(binding && manager.isConnected(binding.connectionId)));
-    void vscode.commands.executeCommand('setContext', 'dbclient.queryRunning', Boolean(doc && runner.isRunning(doc)));
+    void vscode.commands.executeCommand('setContext', 'dbclient.queryRunning', Boolean(doc && (doc.languageId === 'mongodb' ? mongoRunner.isRunning(doc) : runner.isRunning(doc))));
   };
   updateEditorContext();
   context.subscriptions.push(
@@ -150,6 +158,7 @@ export function activate(context: vscode.ExtensionContext): DbClientInternals {
     bindings.onDidChange(updateEditorContext),
     manager.onDidChangeState(updateEditorContext),
     runner.onDidChangeRunning(updateEditorContext),
+    mongoRunner.onDidChangeRunning(updateEditorContext),
   );
 
   const command = (id: string, handler: (...args: any[]) => unknown) =>
@@ -826,8 +835,13 @@ export function activate(context: vscode.ExtensionContext): DbClientInternals {
       await natsConsoles.open(id);
       return;
     }
-    const language = category === 'kv' ? 'redis' : 'sql';
-    const content = category === 'kv' ? '# One command per line. Ctrl/Cmd+Enter runs the current line or the selection.\n' : '';
+    const language = category === 'kv' ? 'redis' : category === 'document' ? 'mongodb' : 'sql';
+    const content =
+      category === 'kv'
+        ? '# One command per line. Ctrl/Cmd+Enter runs the current line or the selection.\n'
+        : category === 'document'
+          ? '// db.collection.find({ field: value }). Ctrl/Cmd+Enter runs the statement at the cursor or the selection.\n'
+          : '';
     const doc = await vscode.workspace.openTextDocument({ language, content });
     await bindings.set(doc, { connectionId: id, database: item instanceof NodeItem ? item.node.database : undefined });
     if (language === 'sql' && vscode.workspace.getConfiguration('dbclient').get<boolean>('sqlEditor.openByDefault', false)) {
@@ -841,11 +855,12 @@ export function activate(context: vscode.ExtensionContext): DbClientInternals {
 
   // ---------- tables and views ----------
 
-  command('dbclient.openData', (item: NodeItem) => tableActions.openData(item));
-  command('dbclient.openSql', (item: NodeItem) => tableActions.openSql(item));
+  const isDocumentNode = (item: NodeItem) => manager.factoryOf(manager.config(item.connectionId)).category === 'document';
+  command('dbclient.openData', (item: NodeItem) => (isDocumentNode(item) ? mongoActions.openData(item) : tableActions.openData(item)));
+  command('dbclient.openSql', (item: NodeItem) => (isDocumentNode(item) ? mongoActions.openQuery(item) : tableActions.openSql(item)));
   command('dbclient.showStructure', (item: NodeItem) => tableActions.showStructure(item));
   command('dbclient.showDdl', (item: NodeItem) => tableActions.showDdl(item));
-  command('dbclient.drop', (item: NodeItem) => tableActions.drop(item));
+  command('dbclient.drop', (item: NodeItem) => (isDocumentNode(item) ? mongoActions.drop(item) : tableActions.drop(item)));
   command('dbclient.truncateTable', (item: NodeItem) => tableActions.truncate(item));
   command('dbclient.diskUsage', (item: NodeItem | ConnectionItem) => tableActions.diskUsage(item));
   for (const kind of ['select', 'insert', 'update', 'delete'] as TemplateKind[]) {
@@ -894,7 +909,8 @@ export function activate(context: vscode.ExtensionContext): DbClientInternals {
 
   const run = (mode: 'auto' | 'file') => {
     const editor = vscode.window.activeTextEditor;
-    return editor?.document.languageId === 'redis' ? redisRunner.run(editor, mode) : runner.run(editor, mode);
+    const language = editor?.document.languageId;
+    return language === 'redis' ? redisRunner.run(editor!, mode) : language === 'mongodb' ? mongoRunner.run(editor!, mode) : runner.run(editor, mode);
   };
   command('dbclient.run', () => run('auto'));
   command('dbclient.runFile', () => run('file'));
@@ -913,10 +929,10 @@ export function activate(context: vscode.ExtensionContext): DbClientInternals {
     if (!editor) {
       return;
     }
-    if (editor.document.languageId === 'redis') {
-      // Redis runs the cursor's line when nothing is selected.
+    if (editor.document.languageId === 'redis' || editor.document.languageId === 'mongodb') {
+      // Redis runs the cursor's line, MongoDB the statement at the cursor.
       editor.selection = new vscode.Selection(editor.selection.active, editor.selection.active);
-      await redisRunner.run(editor, 'auto');
+      await (editor.document.languageId === 'redis' ? redisRunner : mongoRunner).run(editor, 'auto');
     } else {
       await runner.run(editor, { offset: editor.document.offsetAt(editor.selection.active) });
     }
@@ -948,14 +964,15 @@ export function activate(context: vscode.ExtensionContext): DbClientInternals {
       await editor.edit((edit) => editor.selections.forEach((s) => edit.replace(s, text)));
     }
   });
-  const queryFilters = (language: string): Record<string, string[]> => (language === 'redis' ? { Redis: ['redis', 'txt'] } : { SQL: ['sql', 'txt'] });
+  const queryFilters = (language: string): Record<string, string[]> =>
+    language === 'redis' ? { Redis: ['redis', 'txt'] } : language === 'mongodb' ? { MongoDB: ['mongodb', 'js', 'txt'] } : { SQL: ['sql', 'txt'] };
   command('dbclient.exportQuery', async () => {
     const editor = queryEditor();
     if (!editor) {
       return;
     }
     const doc = editor.document;
-    const ext = doc.languageId === 'redis' ? 'redis' : 'sql';
+    const ext = doc.languageId === 'redis' || doc.languageId === 'mongodb' ? doc.languageId : 'sql';
     const name = doc.isUntitled ? `query.${ext}` : path.basename(doc.uri.fsPath);
     const target = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file(path.join(os.homedir(), name)), filters: queryFilters(doc.languageId) });
     if (target) {
@@ -1009,7 +1026,7 @@ export function activate(context: vscode.ExtensionContext): DbClientInternals {
   // From the editor title bar (its document's URI), a statement's Cancel lens, or the palette.
   command('dbclient.cancelQuery', (uri?: vscode.Uri) => {
     const doc = uri instanceof vscode.Uri ? vscode.workspace.textDocuments.find((d) => d.uri.toString() === uri.toString()) : vscode.window.activeTextEditor?.document;
-    return runner.cancel(doc);
+    return doc?.languageId === 'mongodb' ? mongoRunner.cancel(doc) : runner.cancel(doc);
   });
 
   return { store, manager, tree, dragAndDrop, bindings, sqlFiles, sqlLocations, history, catalog, results, sqlEditors };

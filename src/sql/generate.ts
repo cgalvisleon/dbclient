@@ -198,28 +198,42 @@ export type RowSqlKind = 'insert' | 'update' | 'delete';
  * WHERE uses all the given columns and says so in a comment.
  */
 export function rowSql(kind: RowSqlKind, info: TableInfo, dialect: string, values: Record<string, ParamValue>): string {
+  return rowsSql(kind, info, dialect, [values]);
+}
+
+/**
+ * One INSERT, UPDATE or DELETE per row (values by table column name), as literals. Rows are
+ * matched by `key` (default: the primary key); when a row lacks a key column the WHERE uses
+ * every given column, and one comment at the top says so.
+ */
+export function rowsSql(kind: RowSqlKind, info: TableInfo, dialect: string, rows: Record<string, ParamValue>[], key: string[] = info.primaryKey): string {
   const table = qualifiedName(info.ref, dialect);
   const typeOf = (name: string) => info.columns.find((c) => c.name === name)?.type;
-  const lit = (name: string) => sqlLiteral(values[name], typeOf(name), dialect);
-  const names = Object.keys(values);
-  const byKey = info.primaryKey.length > 0 && info.primaryKey.every((k) => k in values);
-  const where = () => {
-    const columns = byKey ? info.primaryKey : names;
-    const conditions = columns.map((c) => (values[c] === null ? `${q(c, dialect)} IS NULL` : `${q(c, dialect)} = ${lit(c)}`));
-    const note = byKey ? '' : '-- No primary key in the result: the condition uses every column; check that it matches one row.\n';
-    return `${note}WHERE ${conditions.join('\n  AND ')}`;
-  };
-  switch (kind) {
-    case 'insert':
-      return `INSERT INTO ${table} (${names.map((n) => q(n, dialect)).join(', ')})\nVALUES (${names.map(lit).join(', ')});`;
-    case 'update': {
-      const keys = new Set(byKey ? info.primaryKey : []);
-      const sets = names.filter((n) => !keys.has(n));
-      return `UPDATE ${table}\nSET ${(sets.length ? sets : names).map((n) => `${q(n, dialect)} = ${lit(n)}`).join(',\n    ')}\n${where()};`;
+  let loose = false;
+  const statements = rows.map((values) => {
+    const lit = (name: string) => sqlLiteral(values[name], typeOf(name), dialect);
+    const names = Object.keys(values);
+    const byKey = key.length > 0 && key.every((k) => k in values);
+    const where = () => {
+      loose ||= !byKey;
+      const columns = byKey ? key : names;
+      const conditions = columns.map((c) => (values[c] === null ? `${q(c, dialect)} IS NULL` : `${q(c, dialect)} = ${lit(c)}`));
+      return `WHERE ${conditions.join('\n  AND ')}`;
+    };
+    switch (kind) {
+      case 'insert':
+        return `INSERT INTO ${table} (${names.map((n) => q(n, dialect)).join(', ')})\nVALUES (${names.map(lit).join(', ')});`;
+      case 'update': {
+        const keys = new Set(byKey ? key : []);
+        const sets = names.filter((n) => !keys.has(n));
+        return `UPDATE ${table}\nSET ${(sets.length ? sets : names).map((n) => `${q(n, dialect)} = ${lit(n)}`).join(',\n    ')}\n${where()};`;
+      }
+      case 'delete':
+        return `DELETE FROM ${table}\n${where()};`;
     }
-    case 'delete':
-      return `DELETE FROM ${table}\n${where()};`;
-  }
+  });
+  const note = loose ? '-- No primary key in the result: the condition uses every column; check that it matches one row.\n' : '';
+  return note + statements.join('\n\n');
 }
 
 /** Whether a declared column type holds dates or times (drivers bind ISO strings as dates for these). */

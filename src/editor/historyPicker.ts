@@ -46,7 +46,7 @@ export class HistoryPicker {
       ? [scope]
       : this.manager.store
           .list()
-          .filter((c) => ['sql', 'kv'].includes(this.manager.factoryOf(c).category))
+          .filter((c) => ['sql', 'kv', 'document'].includes(this.manager.factoryOf(c).category))
           .map((c) => c.id);
     const entries = scope ? this.history.list(scope) : this.history.all(ids);
     if (!entries.length) {

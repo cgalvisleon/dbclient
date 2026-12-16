@@ -4,6 +4,7 @@ import * as net from 'net';
 import { Client, ConnectConfig } from 'ssh2';
 import { formatJdbcUrl, parseJdbcUrl, usesJdbcUrl, withAddress } from './oracleUrl';
 import { expandHome } from './tls';
+import { mongoUriHosts, usesMongoUri } from './mongoUri';
 import { ConnectionConfig, ConnectionSecrets, Driver, DriverFactory, FieldSpec } from './types';
 
 // SSH tunnel shared by the network drivers: the form fields, and a local port forwarded through
@@ -39,8 +40,15 @@ export function usesSsh(config: ConnectionConfig): boolean {
 }
 
 /** Where the database is, as seen from the SSH server. */
-export function tunnelTarget(config: ConnectionConfig, fields: FieldSpec[]): { host: string; port: number } {
+export function tunnelTarget(config: ConnectionConfig, fields: FieldSpec[], secrets: ConnectionSecrets = {}): { host: string; port: number } {
   const o = config.options;
+  if (config.type === 'mongodb' && usesMongoUri(o)) {
+    const { srv, hosts } = mongoUriHosts(String(secrets.uri ?? ''));
+    if (srv || !hosts.length) {
+      throw new Error('An SSH tunnel needs a mongodb:// connection string with a host; a mongodb+srv:// one cannot go through it.');
+    }
+    return hosts[0];
+  }
   if (config.type === 'nats') {
     const first = String(o.servers || 'nats://localhost:4222').split(',')[0].trim();
     const m = /^(?:\w+:\/\/)?(?:[^@/]*@)?(\[[^\]]+\]|[^:/]+)(?::(\d+))?/.exec(first);
@@ -70,6 +78,12 @@ export function throughTunnel(config: ConnectionConfig, localPort: number, targe
   } else {
     options.host = '127.0.0.1';
     options.port = localPort;
+  }
+  if (config.type === 'mongodb') {
+    // Through the tunnel only that member is reachable: no replica set discovery, and the
+    // connection string (if any) is pointed at the tunnel by the driver.
+    options.directConnection = true;
+    options.tunneled = true;
   }
   return { ...config, options };
 }
@@ -195,7 +209,7 @@ export async function connectDriver(
     }
     return driver;
   }
-  const target = tunnelTarget(config, factory.fields);
+  const target = tunnelTarget(config, factory.fields, secrets);
   const tunnel = await openTunnel(config.options, secrets, target, onTunnelClosed);
   const driver = factory.create(throughTunnel(config, tunnel.localPort, target), secrets);
   const disconnect = driver.disconnect.bind(driver);

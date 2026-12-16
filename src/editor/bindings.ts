@@ -12,7 +12,7 @@ export interface Binding {
 const STATE_KEY = 'dbclient.bindings';
 
 /** Editor languages that run against a connection, and the driver category each one needs. */
-export const EDITOR_CATEGORIES: Record<string, DriverCategory> = { sql: 'sql', redis: 'kv' };
+export const EDITOR_CATEGORIES: Record<string, DriverCategory> = { sql: 'sql', redis: 'kv', mongodb: 'document' };
 
 /**
  * Which connection each SQL document runs against. Saved files keep their binding per
@@ -90,7 +90,12 @@ export class DocumentBindings implements vscode.Disposable {
       }));
     if (!items.length) {
       const add = t('Add Connection');
-      const message = category === 'kv' ? t('There are no Redis connections yet.') : t('There are no SQL connections yet.');
+      const message =
+        category === 'kv'
+          ? t('There are no Redis connections yet.')
+          : category === 'document'
+            ? t('There are no MongoDB connections yet.')
+            : t('There are no SQL connections yet.');
       if ((await vscode.window.showInformationMessage(message, add)) === add) {
         await vscode.commands.executeCommand('dbclient.addConnection');
       }
@@ -106,8 +111,8 @@ export class DocumentBindings implements vscode.Disposable {
       return undefined;
     }
     // Picking the same SQL connection again keeps the database it was opened on.
-    const binding: Binding = { connectionId: picked.id, database: category === 'sql' && current?.connectionId === picked.id ? current.database : undefined };
-    if (category === 'sql') {
+    const binding: Binding = { connectionId: picked.id, database: category !== 'kv' && current?.connectionId === picked.id ? current.database : undefined };
+    if (category === 'sql' || category === 'document') {
       const databases = await this.databasesOf(picked.id);
       if (databases.length > 1) {
         const config = this.manager.config(picked.id);

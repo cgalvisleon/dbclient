@@ -10,6 +10,7 @@ import {
   insertTemplate,
   openDataSql,
   rowSql,
+  rowsSql,
   selectTemplate,
   sqlLiteral,
   structureTables,
@@ -266,9 +267,19 @@ describe('row SQL', () => {
 
   it('matches every column when the key is not in the row', () => {
     expect(rowSql('delete', items, 'postgres', { name: 'a', Order: null })).toBe(
-      'DELETE FROM public.items\n-- No primary key in the result: the condition uses every column; check that it matches one row.\nWHERE name = \'a\'\n  AND "Order" IS NULL;',
+      '-- No primary key in the result: the condition uses every column; check that it matches one row.\nDELETE FROM public.items\nWHERE name = \'a\'\n  AND "Order" IS NULL;',
     );
-    expect(rowSql('update', { ...items, primaryKey: [] }, 'sqlite', { id: 1, name: 'a' })).toContain("SET id = 1,\n    name = 'a'\n-- No primary key");
+    expect(rowSql('update', { ...items, primaryKey: [] }, 'sqlite', { id: 1, name: 'a' })).toMatch(/^-- No primary key[^\n]*\nUPDATE public.items\nSET id = 1,\n    name = 'a'\nWHERE/);
+  });
+
+  it('writes one statement per row, by a chosen key, with one note', () => {
+    expect(rowsSql('insert', items, 'postgres', [{ id: 1, name: 'a' }, { id: 2, name: null }])).toBe(
+      "INSERT INTO public.items (id, name)\nVALUES (1, 'a');\n\nINSERT INTO public.items (id, name)\nVALUES (2, NULL);",
+    );
+    expect(rowsSql('update', items, 'postgres', [{ id: 1, name: 'a' }], ['name'])).toBe("UPDATE public.items\nSET id = 1\nWHERE name = 'a';");
+    const loose = rowsSql('delete', items, 'postgres', [{ name: 'a' }, { name: 'b' }]);
+    expect(loose.match(/No primary key/g)).toHaveLength(1);
+    expect(loose).toContain("WHERE name = 'a';\n\nDELETE FROM public.items\nWHERE name = 'b';");
   });
 
   it('maps result columns even when the grid is read-only', () => {

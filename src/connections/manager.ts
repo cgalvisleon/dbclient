@@ -5,7 +5,9 @@ import {
   ConnectionConfig,
   ConnectionSecrets,
   Driver,
+  DocumentDriver,
   DriverFactory,
+  isDocumentDriver,
   isKvDriver,
   isPubSubDriver,
   isSqlDriver,
@@ -95,6 +97,14 @@ export class ConnectionManager implements vscode.Disposable {
     const driver = await this.connect(id);
     if (!isKvDriver(driver)) {
       throw new Error(t('{0} is not a Redis connection.', this.config(id).name));
+    }
+    return driver;
+  }
+
+  async connectDocument(id: string): Promise<DocumentDriver> {
+    const driver = await this.connect(id);
+    if (!isDocumentDriver(driver)) {
+      throw new Error(t('{0} is not a MongoDB connection.', this.config(id).name));
     }
     return driver;
   }

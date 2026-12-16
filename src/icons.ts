@@ -37,6 +37,7 @@ export const DEFAULT_SHAPES: Record<DriverCategory, ConnectionShape> = {
   sql: 'database',
   kv: 'server',
   pubsub: 'cloud-database',
+  document: 'database-settings',
 };
 
 const COLOR_LABELS: Record<ConnectionColor, () => string> = {

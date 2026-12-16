@@ -420,6 +420,9 @@
       el('span', { class: `info ${tab.truncated ? 'warn' : ''}` }, info),
       ...editControls(tab),
       el('div', { class: 'spacer' }),
+      tab.source !== undefined
+        ? el('button', { title: t('Generate INSERT, UPDATE or DELETE statements for the selected rows (all rows when none is selected)'), disabled: !tab.rows.length, on: { click: () => generateSql(tab) } }, t('SQL…'))
+        : null,
       el('button', { title: t('Copy the selected rows or cells (or the page) as TSV'), on: { click: () => copy(tab, visible) } }, t('Copy')),
       el('button', { title: t('Export all rows to CSV'), on: { click: () => save(tab, 'csv') } }, 'CSV'),
       el('button', { title: t('Export all rows to JSON'), on: { click: () => save(tab, 'json') } }, 'JSON'),
@@ -429,7 +432,7 @@
     const header = el(
       'tr',
       {},
-      el('th', { class: 'rownum' }, '#'),
+      el('th', { class: 'rownum', title: t('Select all rows (again to clear)'), on: { click: () => selectAll(tab, ids) } }, '#'),
       ...tab.columns.map((c, i) =>
         el(
           'th',
@@ -445,7 +448,11 @@
       return el(
         'tr',
         { class: rowClass },
-        el('td', { class: 'rownum', on: { click: (e) => rownumClick(tab, ids, from + n, e) } }, inserted ? '+' : String(from + n + 1)),
+        el(
+          'td',
+          { class: 'rownum', on: { mousedown: (e) => rownumDown(tab, ids, from + n, e), mouseenter: (e) => rownumDrag(tab, ids, from + n, e) } },
+          inserted ? '+' : String(from + n + 1),
+        ),
         ...tab.rows[rowIndex].map((v, col) => {
           if (editing && editing.seq === tab.seq && editing.row === rowIndex && editing.col === col) {
             return el('td', { class: 'editing' }, editorInput(tab, v));
@@ -505,11 +512,55 @@
     render();
   }
 
-  /** Click on a row number: selects rows (Shift: from the anchor, Ctrl/Cmd: toggle) and moves the focus to that row. */
-  function rownumClick(tab, ids, position, e) {
+  /** Row numbers being dragged over with the button down: the tab and the position the drag started at. */
+  let rowDrag = null;
+  document.addEventListener('mouseup', () => (rowDrag = null));
+
+  /**
+   * Press on a row number: selects rows (Shift: from the anchor, Ctrl/Cmd: toggle) and moves the
+   * focus to that row; dragging over more row numbers extends the selection.
+   */
+  function rownumDown(tab, ids, position, e) {
+    if (e.button !== undefined && e.button !== 0) return;
+    e.preventDefault();
     tab.range = undefined;
     tab.focus = { row: ids[position], col: tab.focus ? tab.focus.col : 0 };
     selectRow(tab, ids, position, e);
+    rowDrag = e.metaKey || e.ctrlKey ? null : { seq: tab.seq, anchor: tab.anchor ?? position };
+    const grid = app.querySelector(`.grid[data-seq="${tab.seq}"]`);
+    if (grid instanceof HTMLElement) grid.focus({ preventScroll: true });
+  }
+
+  function rownumDrag(tab, ids, position, e) {
+    if (!rowDrag || rowDrag.seq !== tab.seq || !(e.buttons & 1)) return;
+    const [a, b] = [Math.min(rowDrag.anchor, position), Math.max(rowDrag.anchor, position)];
+    tab.selected = ids.slice(a, b + 1);
+    tab.focus = { row: ids[position], col: tab.focus ? tab.focus.col : 0 };
+    render();
+  }
+
+  /** Click on the # header: selects every row of the result, or clears the selection when all are selected. */
+  function selectAll(tab, ids) {
+    tab.range = undefined;
+    tab.selected = tab.selected.length === ids.length ? [] : [...ids];
+    tab.anchor = 0;
+    persist();
+    render();
+  }
+
+  /** Rows a command acts on, in the shown order: the selected rows, else the cell range's rows, else `fallback`. */
+  function targetRows(tab, fallback) {
+    const all = order(tab);
+    const picked = all.filter((i) => tab.selected.includes(i));
+    if (picked.length) return picked;
+    const rect = rangeRect(tab, all);
+    return rect ? all.slice(rect.r0, rect.r1 + 1) : fallback;
+  }
+
+  /** The SQL… button: statements for the selected rows, or every row when none is selected. */
+  function generateSql(tab) {
+    const rows = targetRows(tab, order(tab)).filter((i) => !isInserted(tab, i));
+    if (rows.length) vscode.postMessage({ type: 'rowSql', source: tab.source, rows: rows.map((i) => tab.rows[i]) });
   }
 
   /** The cell range (anchor to focus) as positions in the current order, or undefined for a single cell. */
@@ -677,8 +728,13 @@
       case 'copyRowJson':
         vscode.postMessage({ type: 'copy', text: json(tab, msg.row) });
         break;
-      default:
-        if (tab.source !== undefined) vscode.postMessage({ type: 'rowSql', source: tab.source, kind: msg.action, row: tab.rows[msg.row] });
+      default: {
+        if (tab.source === undefined) break;
+        // The clicked row's selection (or cell range) when it is part of one, else that row.
+        const rows = targetRows(tab, [msg.row]);
+        const ids = rows.includes(msg.row) ? rows : [msg.row];
+        vscode.postMessage({ type: 'rowSql', source: tab.source, kind: msg.action, rows: ids.map((i) => tab.rows[i]) });
+      }
     }
   }
 

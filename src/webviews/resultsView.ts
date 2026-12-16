@@ -66,7 +66,8 @@ export type FromView =
   | { type: 'saveXlsx'; name: string; sheet: string; columns: string[]; types: (string | undefined)[]; rows: XlsxCell[][] }
   | { type: 'reveal'; location: NonNullable<LogEntry['location']> }
   | { type: 'commit'; editId: number; changes: GridRowChange[] }
-  | { type: 'rowSql'; source: number; kind: RowSqlKind; row: ParamValue[] };
+  /** Rows (values by result column) to turn into SQL; no `kind` = ask which statement. */
+  | { type: 'rowSql'; source: number; kind?: RowSqlKind; rows: ParamValue[][] };
 
 /** Where a run sends its results: the bottom panel or a DB Client SQL editor. */
 export interface ResultsSink {
@@ -151,7 +152,7 @@ export class ResultsView implements vscode.WebviewViewProvider, ResultsSink {
   private readonly panel = new ResultsChannel(this, () => this.showPanel());
   private readonly sinks = new Map<string, ResultsSink>();
   private commitHandler?: (sink: ResultsSink, editId: number, changes: GridRowChange[]) => Promise<void>;
-  private rowSqlHandler?: (source: number, kind: RowSqlKind, row: ParamValue[]) => Promise<void>;
+  private rowSqlHandler?: (source: number, kind: RowSqlKind | undefined, rows: ParamValue[][]) => Promise<void>;
 
   constructor(private readonly extensionUri: vscode.Uri) {}
 
@@ -172,8 +173,8 @@ export class ResultsView implements vscode.WebviewViewProvider, ResultsSink {
     this.commitHandler = handler;
   }
 
-  /** Handles "Generate INSERT/UPDATE/DELETE" from a row's context menu. */
-  onRowSql(handler: (source: number, kind: RowSqlKind, row: ParamValue[]) => Promise<void>): void {
+  /** Handles "Generate INSERT/UPDATE/DELETE" from the context menu or the grid's SQL button. */
+  onRowSql(handler: (source: number, kind: RowSqlKind | undefined, rows: ParamValue[][]) => Promise<void>): void {
     this.rowSqlHandler = handler;
   }
 
@@ -242,7 +243,7 @@ export class ResultsView implements vscode.WebviewViewProvider, ResultsSink {
         await this.commitHandler?.(sink, message.editId, message.changes);
         return;
       case 'rowSql':
-        await this.rowSqlHandler?.(message.source, message.kind, message.row);
+        await this.rowSqlHandler?.(message.source, message.kind, message.rows);
         return;
       case 'reveal': {
         const { uri, line, character } = message.location;

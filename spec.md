@@ -4,7 +4,7 @@ Fuente: `feature.md`. Este documento detalla los requisitos y mide la brecha ent
 
 ## 1. Objetivo
 
-Extensión de VS Code (y editores compatibles como Cursor) llamada `dbclient`: un cliente de bases de datos al estilo de *Database Client* (`cweijan.vscode-database-client2`), con soporte para PostgreSQL, SQLite, MySQL, MSSQL, Oracle, Redis y NATS. La configuración de conexiones se guarda en un solo lugar, las bases SQL y Redis tienen editor con autocompletado, y NATS permite publicar y suscribirse.
+Extensión de VS Code (y editores compatibles como Cursor) llamada `dbclient`: un cliente de bases de datos al estilo de *Database Client* (`cweijan.vscode-database-client2`), con soporte para PostgreSQL, SQLite, MySQL, MSSQL, Oracle, Redis, MongoDB y NATS. La configuración de conexiones se guarda en un solo lugar, las bases SQL, Redis y MongoDB tienen editor con autocompletado, y NATS permite publicar y suscribirse.
 
 ## 2. Arquitectura
 
@@ -21,12 +21,14 @@ Estado: ✅ implementado · ◐ parcial.
 | `src/drivers/oracle.ts` | `oracledb` modo *thin* (sin cliente Oracle): esquemas > carpetas (incluye paquetes y secuencias); sesión por esquema (`CURRENT_SCHEMA`); auto-commit configurable; bloques PL/SQL; cancelación con `break()`; error con posición. | ✅ |
 | `src/drivers/sqlite.ts` | `node:sqlite` integrado en Node ≥ 22.13 (Cursor, VS Code ≥ 1.101): sin módulos nativos; síncrono, sin cancelación. | ✅ |
 | `src/drivers/redis.ts` | `ioredis`: dbs con número de llaves > llaves agrupadas por separador (SCAN, nunca KEYS, tope 5000 por nivel) con su tipo; un cliente por db. | ✅ |
+| `src/drivers/mongodb.ts` + `mongoUri.ts` | `mongodb` 6 (JavaScript puro, sin sus dependencias nativas opcionales): host y puerto o cadena de conexión (`mongodb+srv://`, guardada como secreto), usuario y base de autenticación, conexión directa, TLS, túnel SSH (la cadena se apunta al túnel); bases con tamaño > colecciones (conteo estimado) y vistas > índices; ejecuta sentencias ya analizadas (`find` con sort/limit/skip/projection, `aggregate`, conteos, `distinct`, escrituras, índices, comandos); corta en `dbclient.maxRows`; cancelar cierra el cliente. | ✅ |
+| `src/mongo/` | Puro: `shell.ts` (división del documento en sentencias y analizador de la sintaxis de mongosh — `db.coleccion.metodo(...)` encadenado, `use`, `show` — con literales JavaScript y constructores BSON; nunca evalúa código), `format.ts` (valores BSON en sintaxis del shell y documentos como tabla), `methods.ts`, `completion.ts`. | ✅ |
 | `src/drivers/nats.ts` | `nats`: autenticación ninguna/usuario/token/nkey/credenciales; publicar con headers, request/reply, suscripciones con comodines y cola; árbol con suscripciones activas, streams y consumers de JetStream. | ✅ |
 | `src/drivers/tls.ts` + `src/drivers/sshTunnel.ts` | Campos y opciones SSL/TLS comunes (CA, certificado y clave del cliente, frase) y túnel SSH con `ssh2` (contraseña o clave, huella del host): el driver se conecta a `127.0.0.1:<puerto local>` y el certificado se sigue verificando contra el host real. | ✅ |
 | `l10n/` + `package.nls*.json` + `media/l10n.js` + `src/l10n.ts` | Traducciones al español y al portugués de Brasil del código (`t()` de `src/l10n.ts`, que sigue al editor o al idioma elegido en `dbclient.language`), del manifiesto y de los webviews (la extensión inyecta el diccionario del idioma activo). | ◐ (falta ver el modo automático en el editor) |
 | `src/connections/manager.ts` | Instancias vivas de drivers; conectar, desconectar, probar; cambios del driver refrescan solo su rama del árbol. | ✅ |
 | `src/tree/` | `TreeDataProvider` genérico: SQL, Redis y NATS en el mismo listado, agrupados en carpetas (arrastrar y soltar, mover, renombrar, eliminar); iconos de `img/`. | ✅ |
-| `src/editor/` | `bindings.ts` (conexión de cada editor `.sql`/`.redis`, barra de estado, cambio con confirmación), `statements.ts` (división por dialecto: `GO`, `DELIMITER`, `/` y bloques PL/SQL, triggers), `sqlRunner.ts`, `gridEditor.ts` (edición en la grilla), `tableActions.ts` (acciones de tablas), `historyPicker.ts`, `redisRunner.ts` (una orden por línea, confirma FLUSHDB/FLUSHALL), `codeLens.ts`. | ✅ |
+| `src/editor/` | `bindings.ts` (conexión de cada editor `.sql`/`.redis`, barra de estado, cambio con confirmación), `statements.ts` (división por dialecto: `GO`, `DELIMITER`, `/` y bloques PL/SQL, triggers), `sqlRunner.ts`, `gridEditor.ts` (edición en la grilla), `tableActions.ts` (acciones de tablas), `historyPicker.ts`, `redisRunner.ts` (una orden por línea, confirma FLUSHDB/FLUSHALL), `mongoRunner.ts` (sentencias de mongosh, confirma `drop`, `dropDatabase` y `deleteMany({})`, `use` cambia la base del editor) y `mongoActions.ts` (Open Data, Drop), `codeLens.ts`. | ✅ |
 | `src/completion/` | Diccionarios ANSI + PostgreSQL, MySQL, SQL Server, Oracle y SQLite; con la conexión abierta, esquemas, tablas, vistas y columnas reales (`connections/catalog.ts`, caché por conexión) resolviendo alias; catálogo de ~110 comandos Redis con opciones y sugerencia de llaves existentes. | ✅ |
 | `src/sql/` | Puro: `parse.ts` (tokens, tablas con alias, SELECT de una tabla, contexto de autocompletado), `identifiers.ts` (comillas y marcadores por dialecto), `generate.ts` (plantillas, estructura, CREATE TABLE, DML de la grilla), `editable.ts` (columnas editables del resultado). | ✅ |
 | `src/webviews/` + `media/` | Formulario de conexión; panel *Results* (pestañas, paginación, orden, copiar, exportar CSV/JSON/Excel, edición de celdas y filas con confirmar/cancelar, *Output*); visor/editor de valores Redis; consola NATS. | ✅ |
@@ -35,7 +37,7 @@ Estado: ✅ implementado · ◐ parcial.
 | `src/export/xlsx.ts` | Escritor `.xlsx` sin dependencias (ZIP + SpreadsheetML): encabezado en negrita y congelado, filtro, números y fechas tipados sin perder precisión. | ✅ |
 | `scripts/build-icons.mjs` | Recorta los iconos de `img/` (quita la etiqueta y el halo oscuro) y genera `media/icons/` (variantes clara y oscura) y `media/icon.png`. | ✅ |
 
-Librerías: `pg`, `pg-cursor`, `mysql2`, `mssql`, `oracledb`, `ioredis`, `nats` y `ssh2` para túneles (todas JavaScript puro; `ssh2` sin sus módulos nativos opcionales), además de `node:sqlite`. Build con `esbuild`, empaquetado con `@vscode/vsce`.
+Librerías: `pg`, `pg-cursor`, `mysql2`, `mssql`, `oracledb`, `ioredis`, `mongodb`, `nats` y `ssh2` para túneles (todas JavaScript puro; `ssh2` sin sus módulos nativos opcionales), además de `node:sqlite`. Build con `esbuild`, empaquetado con `@vscode/vsce`.
 
 ## 3. Requisitos
 
@@ -74,7 +76,7 @@ Estado: `0` pendiente · `0.5` parcial · `1` completo. Peso total = 117 (los pe
 | D4 | MSSQL | 3 | 1 |
 | D5 | Oracle (por host y servicio o por URL JDBC: servicio, SID, `tcps://`, descriptor o alias de tnsnames.ora) | 3 | 1 |
 
-### S — Editor SQL (50)
+### S — Editor SQL (53)
 
 Referencia funcional: el editor SQL de NetBeans (selector de conexión en el editor, ejecutar archivo o sentencia con atajos, resultados en pestañas bajo el editor, paginación de filas traídas, salida SQL con tiempos y errores navegables, edición de datos en la grilla).
 
@@ -97,6 +99,7 @@ Referencia funcional: el editor SQL de NetBeans (selector de conexión en el edi
 | S15 | Limpiar una tabla desde el árbol (**Truncate Table…** en el menú de la tabla): confirmación modal con la sentencia; `TRUNCATE TABLE` en PostgreSQL (con opción CASCADE para las tablas que la referencian), MySQL, SQL Server y Oracle, `DELETE FROM` en SQLite; la tabla y su estructura se conservan | 1 | 0.5 |
 | S16 | Espacio en disco desde el árbol (**Disk Usage** en el menú): en MB, con la consulta del motor abierta en un editor vinculado y ejecutada — por conexión (cada base del servidor en PostgreSQL, MySQL y SQL Server; el archivo en SQLite), por base (total y tablas de mayor a menor con filas, datos e índices), por esquema (PostgreSQL, SQL Server, Oracle) y por tabla (PostgreSQL, MySQL, SQL Server, Oracle; en Oracle también LOB, con vistas USER_* para el esquema propio y DBA_* para los demás) | 1 | 0.5 |
 | S17 | Selección de celdas en la grilla de resultados: clic enfoca una celda, flechas/Inicio/Fin/RePág/AvPág la mueven (cambiando de página), Shift + flechas o Shift + clic seleccionan un bloque, Ctrl/Cmd+A todo, Escape lo quita, Ctrl/Cmd+C copia el valor o el bloque como TSV, Enter/F2 editan; los números de fila seleccionan filas completas | 1 | 0.5 |
+| S18 | SQL desde varios registros: **Generate INSERT/UPDATE/DELETE from Row(s)** actúa sobre la selección a la que pertenece el registro, y el botón **SQL…** de la grilla sobre la selección o todo el resultado; una sentencia por registro. También para resultados de varias tablas, subconsultas o columnas calculadas: pregunta la tabla (ofrece la primera de la consulta), omite las columnas que no tiene y, para UPDATE/DELETE sin clave primaria, pregunta las columnas clave. Selección de registros arrastrando sobre los números de fila y con clic en **#** (todos) | 1 | 0.5 |
 
 ### R — Redis (11)
 
@@ -105,6 +108,15 @@ Referencia funcional: el editor SQL de NetBeans (selector de conexión en el edi
 | R1 | Driver Redis y árbol de dbs/llaves por prefijo (con `SCAN`, sin `KEYS`) | 4 | 1 |
 | R2 | Editor de comandos con autocompletado de comandos, argumentos y llaves existentes | 4 | 1 |
 | R3 | Visor/editor de valores por tipo (string, hash, list, set, zset, stream) con TTL | 3 | 1 |
+
+### M — MongoDB (12)
+
+| ID | Requisito | Peso | Estado |
+|---|---|---|---|
+| M1 | Driver MongoDB: host y puerto o cadena de conexión (también `mongodb+srv://`), usuario y base de autenticación, conexión directa, SSL/TLS, túnel SSH y conexión productiva | 3 | 0.5 (verificado con host y con cadena `mongodb://` contra MongoDB 7; sin probar TLS, túnel SSH ni Atlas `mongodb+srv://`) |
+| M2 | Árbol de bases (tamaño) > colecciones (conteo estimado) y vistas > índices; **Open Data** y **Drop…** de colecciones, vistas y bases | 3 | 0.5 (árbol y Open Data verificados en prueba de humo; Drop desde el menú y el aspecto en Cursor sin verificar) |
+| M3 | Editor `.mongodb` con sintaxis de mongosh analizada sin evaluar JavaScript (find encadenado, aggregate, conteos, escrituras, índices, comandos, `use`, `show`), resultados en la grilla, errores en la línea, historial, confirmación antes de borrar y cancelar | 4 | 1 |
+| M4 | Autocompletado de colecciones, métodos de base, colección y cursor, operadores `$` y constructores BSON | 2 | 1 |
 
 ### N — NATS (11)
 
@@ -118,7 +130,7 @@ Referencia funcional: el editor SQL de NetBeans (selector de conexión en el edi
 ## 4. Cálculo de la brecha
 
 ```
-total   = Σ peso                      (hoy 131)
+total   = Σ peso                      (hoy 144)
 avance  = Σ (peso × estado)
 brecha  = (total − avance) / total × 100 %
 ```
@@ -128,12 +140,13 @@ brecha  = (total − avance) / total × 100 %
 | F — Fundación | 10 | 9 | 1 |
 | C — Conexiones y persistencia | 31 | 29,5 | 1,5 |
 | D — Drivers SQL | 16 | 16 | 0 |
-| S — Editor SQL | 52 | 46,5 | 5,5 |
+| S — Editor SQL | 53 | 47 | 6 |
 | R — Redis | 11 | 11 | 0 |
+| M — MongoDB | 12 | 9 | 3 |
 | N — NATS | 11 | 11 | 0 |
-| **Total** | **131** | **123** | **8** |
+| **Total** | **144** | **132,5** | **11,5** |
 
-**Brecha actual: 6,1 % (8 de 131 pts)** — los 7 motores funcionan en el mismo listado de conexiones, agrupables en carpetas; el editor SQL está completo al estilo NetBeans: archivos y ubicaciones `.sql`, historial, acciones sobre tablas desde el árbol, autocompletado de esquemas, tablas y columnas con alias, y edición de datos en la grilla; los resultados se exportan a Excel y NATS está verificado con todas sus autenticaciones; la configuración se exporta e importa sin secretos y un panel muestra dónde se guarda todo; las conexiones de red usan SSL/TLS y túnel SSH, y la interfaz está traducida al español y al portugués de Brasil, con idioma elegible; las conexiones productivas solo se conectan a mano y se desconectan al cumplirse su tiempo de sesión. Falta: ver en Cursor el formulario y el aviso de fin de sesión de una conexión productiva (C10: verificado con pruebas en jsdom y de humo en SQLite); la segunda entrega del editor SQL propio (S14: errores en el texto y ▶ por sentencia; el autocompletado ya está); ver el modo automático (idioma del editor) dentro de VS Code/Cursor (F3 parcial: el VS Code de pruebas no tomó el idioma por argumento; el idioma elegido con `dbclient.language` sí está verificado); probar en Cursor la actualización por nodo (C9) y el borrado desde el árbol, y verificar el `DROP` contra MySQL, SQL Server y Oracle (S12: verificado en PostgreSQL y SQLite); verificar contra MySQL, SQL Server y Oracle el `TRUNCATE` y ver el menú en Cursor (S15: verificado en PostgreSQL y SQLite); verificar contra MySQL, SQL Server y Oracle las consultas de espacio en disco y ver el menú en Cursor (S16: verificado en PostgreSQL y SQLite); probar en Cursor la selección de celdas y las flechas en la grilla (S17: verificado con pruebas en jsdom); verificar contra MySQL, SQL Server y Oracle el SQL generado desde un registro y ver el menú contextual en Cursor (S13: verificado en PostgreSQL y SQLite).
+**Brecha actual: 8,0 % (11,5 de 144 pts)** — los 8 motores funcionan en el mismo listado de conexiones, agrupables en carpetas; el editor SQL está completo al estilo NetBeans: archivos y ubicaciones `.sql`, historial, acciones sobre tablas desde el árbol, autocompletado de esquemas, tablas y columnas con alias, y edición de datos en la grilla; los resultados se exportan a Excel y NATS está verificado con todas sus autenticaciones; la configuración se exporta e importa sin secretos y un panel muestra dónde se guarda todo; las conexiones de red usan SSL/TLS y túnel SSH, y la interfaz está traducida al español y al portugués de Brasil, con idioma elegible; las conexiones productivas solo se conectan a mano y se desconectan al cumplirse su tiempo de sesión. Falta: probar MongoDB con TLS, túnel SSH y Atlas (`mongodb+srv://`) (M1) y **Drop…** desde el menú en Cursor (M2); ver en Cursor el formulario y el aviso de fin de sesión de una conexión productiva (C10: verificado con pruebas en jsdom y de humo en SQLite); la segunda entrega del editor SQL propio (S14: errores en el texto y ▶ por sentencia; el autocompletado ya está); ver el modo automático (idioma del editor) dentro de VS Code/Cursor (F3 parcial: el VS Code de pruebas no tomó el idioma por argumento; el idioma elegido con `dbclient.language` sí está verificado); probar en Cursor la actualización por nodo (C9) y el borrado desde el árbol, y verificar el `DROP` contra MySQL, SQL Server y Oracle (S12: verificado en PostgreSQL y SQLite); verificar contra MySQL, SQL Server y Oracle el `TRUNCATE` y ver el menú en Cursor (S15: verificado en PostgreSQL y SQLite); verificar contra MySQL, SQL Server y Oracle las consultas de espacio en disco y ver el menú en Cursor (S16: verificado en PostgreSQL y SQLite); probar en Cursor la selección de celdas y las flechas en la grilla (S17: verificado con pruebas en jsdom); probar en Cursor el botón **SQL…**, el arrastre sobre los números de fila y el SQL de varios registros contra MySQL, SQL Server y Oracle (S18: verificado con pruebas en jsdom y de humo en PostgreSQL y SQLite); verificar contra MySQL, SQL Server y Oracle el SQL generado desde un registro y ver el menú contextual en Cursor (S13: verificado en PostgreSQL y SQLite).
 
 ## 5. Orden sugerido para cerrar la brecha
 
@@ -279,3 +292,5 @@ brecha  = (total − avance) / total × 100 %
 | 2026-11-21 | Limpiar tabla (S15, nuevo, 1 pt): **Truncate Table…** en el menú contextual de las tablas SQL (`truncateSql` en `src/sql/generate.ts`, `TableActions.truncate`): modal con la sentencia, CASCADE en PostgreSQL, `DELETE FROM` en SQLite, ejecutado con `driver.transaction`. Eliminar esquemas ya existía (S12). Pruebas unitarias del SQL por dialecto e integración en PostgreSQL (rechazo sin CASCADE si otra tabla la referencia, CASCADE limpia ambas) y SQLite. Sin verificar contra MySQL, SQL Server y Oracle ni en Cursor: S15 en 0,5; v0.23.0 | 5,4 % |
 | 2026-11-23 | Espacio en disco (S16, nuevo, 1 pt): **Disk Usage** en el menú contextual de conexiones SQL (salvo Oracle), bases (PostgreSQL, MySQL, SQL Server), esquemas (PostgreSQL, SQL Server, Oracle) y tablas (salvo SQLite) — `src/sql/diskUsage.ts` genera la consulta en MB por dialecto y `TableActions.diskUsage` la abre en un editor vinculado y la ejecuta. SQLite solo por archivo: el `node:sqlite` no trae la tabla `dbstat`. MySQL lee las estadísticas de `information_schema` (pueden estar en caché). El contextValue de la conexión ahora termina en el dialecto. Pruebas unitarias (SQL por dialecto, literales escapados, USER_*/DBA_* en Oracle, división en sentencias), de integración en PostgreSQL (servidor, base, esquema, tabla: total = datos + índices) y SQLite (páginas × tamaño = tamaño del archivo) y de humo en PostgreSQL. Sin contenedores de MySQL, SQL Server ni Oracle ni verificación en Cursor: S16 en 0,5; v0.24.0 | 5,8 % |
 | 2026-12-11 | Selección de celdas en la grilla (S17, nuevo, 1 pt): clic enfoca la celda (ya no selecciona la fila; los números de fila sí), flechas, Inicio/Fin, RePág/AvPág y Ctrl/Cmd + flecha mueven el foco cambiando de página, Shift + flechas o Shift + clic seleccionan un bloque, Ctrl/Cmd+A todo, Escape lo quita, Ctrl/Cmd+C copia el valor o el bloque (TSV sin encabezado) o las filas seleccionadas (con encabezado), Enter/F2 editan; la grilla conserva su scroll y foco al redibujarse (`media/results.js`). Pruebas en jsdom (navegación, cambio de página, rango, copia, filas, Ctrl+A, Enter) y de humo verde. Sin verificar a mano en Cursor: S17 en 0,5; v0.25.0 | 6,1 % |
+| 2026-12-15 | Soporte para MongoDB (nuevo bloque M, 12 pts): driver `mongodb` 6 con host y puerto o cadena de conexión guardada como secreto, autenticación, TLS, túnel SSH y modo productivo; árbol de bases > colecciones y vistas > índices con **Open Data** y **Drop…**; editor `.mongodb` con sintaxis de mongosh analizada (nunca evaluada) — `find` con sort/limit/skip/projection, `aggregate`, conteos, `distinct`, escrituras, índices, `runCommand`, `use`, `show` —, documentos en la grilla, error en la línea, historial, confirmación antes de `drop`/`dropDatabase`/`deleteMany({})` y cancelar; autocompletado de colecciones, métodos, operadores `$` y constructores. Pruebas unitarias (división, analizador, valores BSON, formato, cadenas de conexión, contexto de autocompletado), de integración contra MongoDB 7 en Docker (`scripts/mongo-fixture.sh`) y de humo verde con PostgreSQL, Redis, NATS y MongoDB. M1 y M2 en 0,5 (TLS, SSH, Atlas y Drop desde el menú sin probar); total 131 → 143 | 7,7 % |
+| 2026-12-16 | SQL desde varios registros (S18, nuevo, 1 pt): el menú **Generate INSERT/UPDATE/DELETE from Row(s)** usa la selección del registro, el botón **SQL…** de la grilla la selección o todo el resultado (`rowsSql`: una sentencia por registro, un solo aviso sin clave); los resultados de joins, subconsultas o columnas calculadas también generan SQL preguntando la tabla y las columnas clave y omitiendo las que la tabla no tiene; selección arrastrando sobre los números de fila y clic en **#** para todos. Pruebas unitarias (`rowsSql`), en jsdom (menú sobre la selección, **SQL…**, **#**, arrastre) y de humo en PostgreSQL y SQLite (resultado de subconsulta → tabla y clave preguntadas, un UPDATE por registro, ejecutado). Sin verificar a mano en Cursor ni contra MySQL/SQL Server/Oracle: S18 en 0,5; total 143 → 144 | 8,0 % |

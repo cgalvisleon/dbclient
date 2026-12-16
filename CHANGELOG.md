@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.0 — 2026-12-16
+
+- **MongoDB**: connect by host and port or by connection string (`mongodb://`, `mongodb+srv://`, stored as a secret), with authentication, SSL/TLS, SSH tunnel and production mode. The tree shows databases (with size) → collections (approximate document count) and views → indexes, with **Open Data**, **Open SQL** (the query in an editor) and **Drop…**; system databases and `system.*` collections stay hidden unless the connection shows them. **New Query** opens a `.mongodb` editor with mongosh syntax — `db.orders.find({...}).sort({...}).limit(20)`, `aggregate`, counts, `distinct`, inserts, updates, deletes, indexes, `runCommand`, `use`, `show dbs|collections`, `ObjectId`, `ISODate`, `NumberLong`… — parsed, never evaluated as JavaScript. Documents show in the results grid (one column per field, `_id` first), errors are marked on their line, statements go to the query history, a run can be cancelled, and `drop`, `dropDatabase` and `deleteMany({})` ask first. Autocompletion of collections, methods, `$` operators and constructors.
+- Results grid: generate **INSERT, UPDATE or DELETE for many rows**. The **SQL…** button in the tab's toolbar does it for the selected rows, or the whole result when none is selected; the cell menu's **Generate … from Row(s)** uses the selection the clicked row belongs to. One statement per row. Results of joins, subqueries or computed columns can generate SQL too: it asks for the table (offering the first one the query reads), leaves out columns the table lacks and, for UPDATE/DELETE without the primary key, asks which columns identify a row.
+- Results grid: drag over the row numbers to select a span of rows; click the **#** header to select every row (again to clear).
+
 ## 0.25.0 — 2026-12-11
 
 - Results grid: click a cell and move with the arrow keys (`Home`/`End`, `PageUp`/`PageDown`, `Ctrl`/`Cmd` + arrow to the edge; pages turn by themselves). `Shift` + arrows or `Shift` + click select a block of cells, `Ctrl`/`Cmd`+`A` all of them, `Escape` clears it, and `Ctrl`/`Cmd`+`C` copies the value or the block as TSV. `Enter` edits an editable cell. Row numbers select whole rows; a cell click no longer selects its row. The grid keeps its scroll position when it redraws.

@@ -191,10 +191,6 @@ td.null {
   user-select: none;
 }
 
-th.rownum {
-  cursor: default;
-}
-
 tr:hover td {
   background: var(--vscode-list-hoverBackground);
 }
@@ -348,4 +344,9 @@ td.in-range {
 .grid:focus td.focus {
   outline: 2px solid var(--vscode-focusBorder);
   outline-offset: -2px;
+}
+
+td.rownum,
+th.rownum {
+  cursor: pointer;
 }

@@ -769,10 +769,10 @@ exports.run = async function () {
 
       // A row's context menu generates SQL in a bound editor, and it runs on the engine.
       assert.ok(roTab.source !== undefined && tab.source !== undefined, `${name}: results carry a row SQL source`);
-      await api.results.answer(api.results, { type: 'rowSql', source: roTab.source, kind: 'delete', row: ['nobody'] });
+      await api.results.answer(api.results, { type: 'rowSql', source: roTab.source, kind: 'delete', rows: [['nobody']] });
       const loose = vscode.window.activeTextEditor;
       assert.match(loose.document.getText(), /No primary key[\s\S]*WHERE \S*name\S* = 'nobody';/i, `${name}: DELETE by every column`);
-      await api.results.answer(api.results, { type: 'rowSql', source: tab.source, kind: 'update', row: done.rows.find((r) => idOf(r) === 1) });
+      await api.results.answer(api.results, { type: 'rowSql', source: tab.source, kind: 'update', rows: [done.rows.find((r) => idOf(r) === 1)] });
       const generated = vscode.window.activeTextEditor;
       assert.notStrictEqual(generated, loose);
       assert.match(generated.document.getText(), /^UPDATE [\s\S]*'uno'[\s\S]*WHERE \S*id\S* = 1;\n$/i, `${name}: UPDATE by key`);
@@ -785,6 +785,36 @@ exports.run = async function () {
         assert.ok(entry.ok, `${name}: generated SQL runs (${entry.message})`);
       }
       console.log(`✓ ${name} row SQL: DELETE without key, UPDATE by key, both run`);
+
+      // A result over a subquery has no table: the SQL asks for it and for the key, drops
+      // computed columns and writes one statement per row.
+      posted.length = 0;
+      const sub = await vscode.workspace.openTextDocument({ language: 'sql', content: `select * from (select id, name, 1 as extra from ${table}) x order by id` });
+      await vscode.window.showTextDocument(sub);
+      await api.bindings.set(sub, { connectionId: config.id, database });
+      await vscode.commands.executeCommand('dbclient.runFile');
+      const subTab = await until(() => posted.find((m) => m.type === 'result')?.tab, `${name}: subquery result`);
+      assert.ok(subTab.source !== undefined && !subTab.edit, `${name}: subquery result carries a source`);
+      const { showInputBox, showQuickPick } = vscode.window;
+      let asked;
+      vscode.window.showInputBox = async (o) => ((asked = o.value), table);
+      vscode.window.showQuickPick = async (items) => (await items).filter((i) => /^id$/i.test(i.label));
+      try {
+        await api.results.answer(api.results, { type: 'rowSql', source: subTab.source, kind: 'update', rows: subTab.rows });
+      } finally {
+        Object.assign(vscode.window, { showInputBox, showQuickPick });
+      }
+      const many = vscode.window.activeTextEditor;
+      assert.ok(asked && asked.toLowerCase().includes(table.split('.').pop().toLowerCase()), `${name}: table offered from the query (${asked})`);
+      const text = many.document.getText();
+      assert.match(text, /^-- .*extra/i, `${name}: computed column dropped with a note`);
+      assert.strictEqual((text.match(/^UPDATE /gim) || []).length, subTab.rows.length, `${name}: one UPDATE per row`);
+      assert.match(text, /WHERE \S*id\S* = 1;/i, `${name}: by the chosen key`);
+      posted.length = 0;
+      await vscode.commands.executeCommand('dbclient.runFile');
+      const manyEntry = await until(() => posted.find((m) => m.type === 'log')?.entry, `${name}: rows SQL ran`);
+      assert.ok(manyEntry.ok, `${name}: rows SQL runs (${manyEntry.message})`);
+      console.log(`✓ ${name} rows SQL: subquery result, table and key asked, one UPDATE per row, runs`);
     } finally {
       await vscode.commands.executeCommand('workbench.action.closeAllEditors');
       for (const sql of teardown) await driver.execute(sql, { maxRows: 1 }).catch(() => undefined);
@@ -918,7 +948,7 @@ exports.run = async function () {
       assert.ok(tab.edit, 'sql editor: editable grid');
       assert.ok(!posted.some((m) => m.type === 'result'), 'sql editor: no result in the bottom panel');
 
-      await api.results.answer(data.channel, { type: 'rowSql', source: tab.source, kind: 'delete', row: tab.rows[0] });
+      await api.results.answer(data.channel, { type: 'rowSql', source: tab.source, kind: 'delete', rows: [tab.rows[0]] });
       await until(() => (activeSession() !== data && /^DELETE /i.test(activeSession()?.document.getText() ?? '') ? true : undefined), 'sql editor: row SQL opened in the SQL editor');
 
       // Query History from the palette inserts at the caret of the active SQL editor.
@@ -1074,6 +1104,79 @@ exports.run = async function () {
     await api.store.delete(config.id, []);
     api.history.clear(config.id);
   }
+
+  if (env.DBCLIENT_MONGO_HOST) {
+    // Its own database, dropped at the end.
+    const database = `dbclient_smoke_${run}`;
+    const config = await addConnection(
+      'smoke-mongo',
+      'mongodb',
+      { host: env.DBCLIENT_MONGO_HOST, port: Number(env.DBCLIENT_MONGO_PORT || 27017), username: env.DBCLIENT_MONGO_USER, authSource: 'admin', database },
+      env.DBCLIENT_MONGO_PASSWORD,
+    );
+    const item = await rootOf(config);
+    assert.match(item.contextValue, /^connection document disconnected mongodb$/, 'mongodb: connection context');
+
+    const doc = await vscode.workspace.openTextDocument({
+      language: 'mongodb',
+      content: `// smoke\ndb.people.insertMany([\n  { _id: 1, name: 'Ana', age: 30 },\n  { _id: 2, name: 'Bo', at: ISODate('2024-01-01T00:00:00Z') },\n])\ndb.people.find({}).sort({ _id: 1 })\ndb.people.insertOne({ _id: 1 })\n`,
+    });
+    await vscode.window.showTextDocument(doc);
+    await api.bindings.set(doc, { connectionId: config.id, database });
+    posted.length = 0;
+    await vscode.commands.executeCommand('dbclient.runFile');
+    // Untitled URIs are reused: wait for this run's error, not one left by an earlier editor.
+    const diags = await until(() => {
+      const d = vscode.languages.getDiagnostics(doc.uri).filter((x) => /duplicate key/.test(x.message));
+      return d.length ? d : undefined;
+    }, 'mongodb error diagnostic');
+    assert.strictEqual(diags[0].range.start.line, 6, `mongodb: duplicate key error on line 7 (${diags.map((d) => `${d.source ?? ''} ${d.range.start.line}: ${d.message}`).join(' | ')})`);
+    assert.match(diags[0].message, /duplicate key/, 'mongodb: server error message');
+    const found = posted.filter((m) => m.type === 'result').map((m) => m.tab)[1];
+    assert.deepStrictEqual(found.columns.map((c) => c.name), ['_id', 'name', 'age', 'at'], 'mongodb: document columns');
+    assert.deepStrictEqual(found.rows, [[1, 'Ana', 30, null], [2, 'Bo', null, '2024-01-01T00:00:00.000Z']], 'mongodb: document rows');
+    assert.deepStrictEqual(
+      api.history.list(config.id).map((e) => [e.language, e.database, e.ok]),
+      [['mongodb', database, false], ['mongodb', database, true], ['mongodb', database, true]],
+      'mongodb: history',
+    );
+
+    // Tree: database → collection → index; completion of collection names and methods.
+    const dbs = await api.tree.getChildren(await rootOf(config));
+    const dbItem = dbs.find((d) => d.label === database);
+    assert.ok(dbItem, `mongodb: ${database} listed (${dbs.map((d) => d.label).join(', ')})`);
+    assert.strictEqual(dbItem.contextValue, 'database document mongodb', 'mongodb: database context');
+    const collections = await api.tree.getChildren(dbItem);
+    const people = collections.find((c) => c.label === 'people');
+    assert.ok(people && people.contextValue === 'table document mongodb', 'mongodb: collection node');
+    const indexes = await api.tree.getChildren(people);
+    assert.deepStrictEqual(indexes.map((i) => i.label), ['_id_'], 'mongodb: index nodes');
+    const completionDoc = await vscode.workspace.openTextDocument({ language: 'mongodb', content: 'db.\ndb.people.' });
+    await api.bindings.set(completionDoc, { connectionId: config.id, database });
+    const labelsAt = async (line, character) =>
+      (await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', completionDoc.uri, new vscode.Position(line, character))).items.map((i) =>
+        typeof i.label === 'string' ? i.label : i.label.label,
+      );
+    const members = await labelsAt(0, 3);
+    assert.ok(members.includes('people') && members.includes('getCollectionNames'), `mongodb: db. completion (${members.slice(0, 6).join(', ')})`);
+    assert.ok((await labelsAt(1, 10)).includes('aggregate'), 'mongodb: collection method completion');
+
+    // Open Data on the collection opens a .mongodb editor with find() and runs it.
+    posted.length = 0;
+    await vscode.commands.executeCommand('dbclient.openData', people);
+    const data = await until(() => posted.find((m) => m.type === 'result')?.tab, 'mongodb: open data result');
+    assert.strictEqual(data.rows.length, 2, 'mongodb: open data rows');
+    assert.strictEqual(vscode.window.activeTextEditor?.document.getText().trim(), 'db.people.find({})', 'mongodb: open data query');
+    console.log(`✓ mongodb: run file, documents grid, error on line 7, history, tree, completion (${members.length}), open data`);
+
+    const driver = await api.manager.connectDocument(config.id);
+    await driver.run({ kind: 'db', call: { method: 'dropDatabase', args: [] } }, database, 1);
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    await api.manager.disconnect(config.id);
+    await api.store.delete(config.id, []);
+    api.history.clear(config.id);
+  }
+
 
   if (env.DBCLIENT_NATS_SERVERS) {
     const config = await addConnection('smoke-nats', 'nats', { servers: env.DBCLIENT_NATS_SERVERS, auth: 'none' });

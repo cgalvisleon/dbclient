@@ -1,7 +1,9 @@
+import type { ShellStatement } from '../mongo/shell';
+
 // Engine-agnostic contracts. Nothing in this folder may import `vscode`, so drivers
 // stay unit-testable and the tree, editor and grid only ever talk to these types.
 
-export type DriverCategory = 'sql' | 'kv' | 'pubsub';
+export type DriverCategory = 'sql' | 'kv' | 'pubsub' | 'document';
 
 /** Persisted (non-secret) part of a connection. */
 export interface ConnectionConfig {
@@ -223,6 +225,25 @@ export interface KvDriver extends Driver {
   scan(db: number, pattern: string, limit: number): Promise<{ keys: string[]; complete: boolean }>;
 }
 
+/** What a document-store statement returns: documents for the grid, or one value (counts, write results). */
+export interface DocumentResult {
+  documents?: unknown[];
+  value?: unknown;
+  /** More documents existed than `maxRows`; `documents` was cut. */
+  truncated?: boolean;
+}
+
+/** Document stores (MongoDB). Statements come parsed (`src/mongo/shell.ts`), never as code to evaluate. */
+export interface DocumentDriver extends Driver {
+  /** Database used when an editor names none. */
+  readonly defaultDatabase: string;
+  run(statement: ShellStatement, database: string | undefined, maxRows: number): Promise<DocumentResult>;
+  /** Collection and view names of a database, for completion. */
+  collectionNames(database: string): Promise<string[]>;
+  /** Stops the operations this connection is running (best effort). */
+  cancel(): Promise<void>;
+}
+
 export interface PubSubMessage {
   subscription: number;
   subject: string;
@@ -270,4 +291,8 @@ export function isKvDriver(driver: Driver): driver is KvDriver {
 
 export function isPubSubDriver(driver: Driver): driver is PubSubDriver {
   return typeof (driver as PubSubDriver).publish === 'function';
+}
+
+export function isDocumentDriver(driver: Driver): driver is DocumentDriver {
+  return typeof (driver as DocumentDriver).collectionNames === 'function';
 }

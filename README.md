@@ -6,7 +6,7 @@
 
 [![VS Code Marketplace](https://img.shields.io/visual-studio-marketplace/v/cgalvisleon.dbclient?label=VS%20Code%20Marketplace)](https://marketplace.visualstudio.com/items?itemName=cgalvisleon.dbclient) [![Open VSX version](https://img.shields.io/open-vsx/v/cgalvisleon/dbclient)](https://open-vsx.org/extension/cgalvisleon/dbclient) [![Open VSX downloads](https://img.shields.io/open-vsx/dt/cgalvisleon/dbclient)](https://open-vsx.org/extension/cgalvisleon/dbclient) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-A free, open source (MIT) database client for VS Code and Cursor: PostgreSQL, MySQL, SQL Server, Oracle, SQLite, Redis and NATS in one connections tree, with nothing else to install.
+A free, open source (MIT) database client for VS Code and Cursor: PostgreSQL, MySQL, SQL Server, Oracle, SQLite, Redis, MongoDB and NATS in one connections tree, with nothing else to install.
 
 <!-- GIF (overview, ~8 s): the tree with several engines, run a query, results tab. Save as img/screenshots/overview.gif and reference it as
 ![DB Client](https://raw.githubusercontent.com/cgalvisleon/dbclient/main/img/screenshots/overview.gif) — absolute URL so it shows on Open VSX and the Marketplace. -->
@@ -17,9 +17,9 @@ Search for **DB Client** (`cgalvisleon.dbclient`) in the Extensions view. VS Cod
 
 ## What it is
 
-A database client inside the editor. PostgreSQL, MySQL, SQL Server, Oracle, SQLite, Redis and NATS connections live in one tree, and each kind opens its own editor: a SQL editor modeled on NetBeans, a Redis command editor with a value viewer, and a NATS console.
+A database client inside the editor. PostgreSQL, MySQL, SQL Server, Oracle, SQLite, Redis, MongoDB and NATS connections live in one tree, and each kind opens its own editor: a SQL editor modeled on NetBeans, a Redis command editor with a value viewer, a MongoDB editor with mongosh syntax, and a NATS console.
 
-It is free with no paid tier and MIT licensed. Drivers are pure JavaScript, so no native modules, Oracle Instant Client or database CLI tools are needed. Redis and NATS (with JetStream) sit next to the SQL engines, and the interface is in English, Spanish and Brazilian Portuguese.
+It is free with no paid tier and MIT licensed. Drivers are pure JavaScript, so no native modules, Oracle Instant Client or database CLI tools are needed. Redis, MongoDB and NATS (with JetStream) sit next to the SQL engines, and the interface is in English, Spanish and Brazilian Portuguese.
 
 Connections are stored once per user, shared by every window and workspace. Passwords and tokens go to the editor's secret storage, never to the settings file. A **Show** button next to each password field reveals what you type.
 
@@ -31,30 +31,33 @@ Connections are stored once per user, shared by every window and workspace. Pass
 | Folders | Group connections in nested folders; create, rename, delete (content moves up a level), move with **Move to Folder…** or by drag and drop. |
 | Storage | User-level `connections.json`; secrets in the editor's secret storage. |
 | Settings and About | The ⚙ button in the view title opens a panel with where the extension keeps its data (storage folder, `connections.json`, query history, saved SQL files) with **Copy** and **Open folder**, the current `dbclient.*` settings against their defaults, the environment (editor, Node.js, SQLite support) and the author's GitHub links. |
-| SSL/TLS | PostgreSQL, MySQL, Oracle (TCPS), Redis and NATS: **disable**, **require** (encrypted) or **verify-full** (certificate and host name), with CA file, client certificate and key (with passphrase). SQL Server: **Encrypt** with or without trusting the certificate, and a CA file. |
+| SSL/TLS | PostgreSQL, MySQL, Oracle (TCPS), Redis, MongoDB and NATS: **disable**, **require** (encrypted) or **verify-full** (certificate and host name), with CA file, client certificate and key (with passphrase). SQL Server: **Encrypt** with or without trusting the certificate, and a CA file. |
 | SSH tunnel | Every engine but SQLite can connect through an SSH server, with password or private key (with passphrase) and an optional host key fingerprint. |
 | Production connections | Mark a connection as **Production connection**: it never connects on its own (expanding the tree or running a query asks you to use **Connect**), shows `PROD` in the tree and disconnects after its **Session time** (30 minutes by default, 0 = no limit). |
 | Languages | English, Spanish and Brazilian Portuguese. By default the interface follows the editor's display language; `dbclient.language` (or the selector in **Settings and About**) picks one. |
 | Export / import | **Export Connections…** writes all connections, one folder (on the folder) or the selected connections (on a connection) to a JSON file without passwords; **Import Connections…** merges it (existing ones kept, identical ones skipped) or replaces the list, and on a folder imports into that folder. |
 | Icons and colors | Each connection can pick its tree icon (database, server, cloud, with gear or magnifier) and one of 7 colors (blue, green, red, orange, purple, yellow, gray) in the form's **Appearance** section — e.g. red for production. Folders take a color too with **Change Color…**. |
 | Explorer (SQL) | Databases/schemas → tables, views, functions, procedures, triggers, indexes (Oracle: packages, sequences) → columns with type, PK and NOT NULL. |
-| SQL editor | The first line of SQL and Redis editors shows `Connection:` with the connection and database as a drop-down (click to pick a connection, then a database; asks before switching), followed by the DB Client SQL editor's toolbar as icon buttons (run file, statement or selection, ■ Cancel while running, connect/disconnect, history, save, copy, paste, export, import) and, last, one that opens the file in the DB Client SQL editor; ▶ Run above each statement (while it runs, ■ Cancel). Title bar buttons run the file or the statement at the cursor (or the selection), connect or disconnect, save, copy and paste, plus ■ Cancel while a query runs; its `…` menu runs the selection, changes the connection, opens the history, exports and imports. The connection picker shows each connection with its folder (`Work / Prod / prod-pg`). |
+| SQL editor | The first line of SQL, Redis and MongoDB editors shows `Connection:` with the connection and database as a drop-down (click to pick a connection, then a database; asks before switching), followed by the DB Client SQL editor's toolbar as icon buttons (run file, statement or selection, ■ Cancel while running, connect/disconnect, history, save, copy, paste, export, import) and, last, one that opens the file in the DB Client SQL editor; ▶ Run above each statement (while it runs, ■ Cancel). Title bar buttons run the file or the statement at the cursor (or the selection), connect or disconnect, save, copy and paste, plus ■ Cancel while a query runs; its `…` menu runs the selection, changes the connection, opens the history, exports and imports. The connection picker shows each connection with its folder (`Work / Prod / prod-pg`). |
 | DB Client SQL editor | Optional NetBeans-style editor for `.sql` files (**Open With…** or the editor title's button): a toolbar with real drop-downs for the connection (grouped by folder) and the database, larger icon buttons for every action, the SQL with syntax highlighting and the same autocompletion as the text editor, and the results below in the same tab with a draggable divider. The file stays a normal document (save, undo, Git). |
 | Saved SQL files | Each SQL connection, and each of its databases, has a **SQL** node with its own `.sql` files; opening one binds it to that connection and database. New, rename, delete, **Save** (on files with unsaved changes), and save the current query there. |
 | SQL locations | Link existing folders of `.sql` files (e.g. a repository's `sql/`) to a connection and browse them with their subfolders; choose where new files are saved. Paths accept `~` and `${workspaceFolder}`; unlinking never deletes files. |
 | Statement splitting | `;` everywhere, plus `GO` (SQL Server), `DELIMITER` (MySQL), `/` and PL/SQL blocks (Oracle), `$$` bodies (PostgreSQL), triggers (SQLite). |
 | Results | Bottom panel with **Output** first and one tab per result set, kept across runs (up to 50; **Keep tabs** off clears them on each run) and reordered by dragging, paging, sorting, cell selection with arrow-key navigation (Shift for a range), row selection, copy as TSV, export to CSV, JSON or Excel (`.xlsx`, numbers and dates as Excel values). |
 | SQL output | Each statement logged with time, rows fetched/affected and errors; errors jump to the line and column in the editor and are underlined. **Clear** empties the log and numbers queries from 1 again. |
-| Query history | **Query History…** lists what ran on each SQL or Redis connection, newest first, with database, time, duration and rows or error; search it, insert a statement into the editor or open it in a new one. |
+| Query history | **Query History…** lists what ran on each SQL, Redis or MongoDB connection, newest first, with database, time, duration and rows or error; search it, insert a statement into the editor or open it in a new one. |
 | Table actions | On a table or view: **Open Data**, **Open SQL**, **Show Structure** (columns and indexes), **Show DDL**, and **Generate SQL** → SELECT, INSERT, UPDATE, DELETE in a new editor. |
 | Refresh and drop | **Refresh** on a connection, database, schema, folder or table re-reads it, so schemas and tables created or dropped elsewhere show up; DDL run from the editor refreshes the connection by itself. **Drop…** removes a table or view (CASCADE on PostgreSQL, CASCADE CONSTRAINTS on Oracle) and, where the engine has them, a schema: PostgreSQL and SQL Server schemas, MySQL databases, Oracle users. **Truncate Table…** empties a table and keeps it (CASCADE on PostgreSQL; `DELETE` on SQLite). |
 | Disk usage | **Disk Usage** on a connection, database, schema or table runs the engine's size query in MB: every database of the server, a database's total and its tables largest first (rows, data, indexes), a schema or one table. PostgreSQL, MySQL and SQL Server; Oracle per schema and table; SQLite for the whole file. |
-| Row context menu | Right-click a result cell: **Copy Value**, **Copy Row** (TSV with header), **Copy Row as JSON**; on results of one table, **Generate INSERT/UPDATE/DELETE from Row** opens the statement with the row's values in a new editor bound to the connection. |
+| Row context menu | Right-click a result cell: **Copy Value**, **Copy Row** (TSV with header), **Copy Row as JSON**; **Generate INSERT/UPDATE/DELETE from Row(s)** opens one statement per row (the clicked row, or the selection it belongs to) in a new editor bound to the connection. The **SQL…** button does the same for the selected rows, or for every row when none is selected. |
 | Grid editing | Results of a single table with a primary key are editable: edit cells, add and delete rows, set NULL, then **Commit** (one transaction, by primary key) or **Cancel**. |
 | SQL completion | Keywords, types and functions of the connection's dialect; with the connection open, its schemas, tables, views and columns, resolving the query's aliases. The same in the text editor and the DB Client SQL editor. |
 | Redis explorer | Databases with key counts → keys grouped by separator (`:`) with their type, using `SCAN`. |
 | Redis editor | `.redis` files, one command per line; completion of commands, options and existing keys; asks before `FLUSHDB`/`FLUSHALL`. |
 | Redis values | Viewer/editor for string, hash, list, set, sorted set and stream; TTL, rename and delete. |
+| MongoDB connections | **Host and port** or a **connection string** (`mongodb://`, `mongodb+srv://` for Atlas; kept in the secret store), user, password and authentication database, direct connection, SSL/TLS, SSH tunnel and production mode like the other engines. |
+| MongoDB explorer | Databases with their size → collections with an estimated document count, and views → indexes with their keys. **Open Data** runs `find({})` on a collection; **Drop…** removes a collection, view or database (the database name has to be typed). System databases and `system.*` collections are hidden unless the connection shows them. |
+| MongoDB editor | `.mongodb` files in mongosh syntax: `db.orders.find({ total: { $gt: 10 } }).sort({ at: -1 }).limit(20)`, `aggregate`, `countDocuments`, `distinct`, `insertOne/Many`, `updateOne/Many`, `replaceOne`, `deleteOne/Many`, `findOneAnd…`, `bulkWrite`, indexes, `createCollection`, `createView`, `runCommand`, `use`, `show dbs`, `show collections`. Values take `ObjectId()`, `ISODate()`, `NumberLong()`, `NumberDecimal()`, `UUID()`, `/regex/`… Statements are parsed, never run as JavaScript. Documents fill the results grid (one column per field, nested values in shell syntax); asks before `drop`, `dropDatabase` and `deleteMany({})`; completion of collections, methods, `$` operators and constructors; history and cancel. |
 | Oracle JDBC URL | Oracle connections can use **Connect by → JDBC URL** instead of host and service: `jdbc:oracle:thin:@//host:1521/service`, `@host:1521:SID`, `tcps://…`, `(DESCRIPTION=…)` or a tnsnames.ora alias with `?TNS_ADMIN=<folder>`. A user and password inside the URL move to their fields, so the password is never saved in plain text. Works with SSL and the SSH tunnel. |
 | NATS | Connect without auth or with user/password, token, NKey seed or a `.creds` file. Publish with headers, request/reply, subscribe with `*`/`>` wildcards and queue groups, live message list; JetStream streams and consumers in the tree. |
 
@@ -108,7 +111,7 @@ Linked folders:     ${workspaceFolder}/sql
                     ~/projects/reports
 ```
 
-**See and change the editor's connection.** The first line of every SQL and Redis editor shows the connection and database it runs against, NetBeans style; click it (or the status bar) to pick another connection and then, for a SQL connection with several databases, the database. When the editor already had a connection, a dialog asks before switching. ▶ Run sits above every statement.
+**See and change the editor's connection.** The first line of every SQL, Redis and MongoDB editor shows the connection and database it runs against, NetBeans style; click it (or the status bar) to pick another connection and then, for a SQL or MongoDB connection with several databases, the database. When the editor already had a connection, a dialog asks before switching. ▶ Run sits above every statement.
 
 ```
 Connection: 🛢 prod-pg / sales ▾ | ⏩ | ▶ | ☰ | 🔌 | 🕘 | 💾 | ⧉ | 📋 | ⇪ | ⇩ | ▣
@@ -137,7 +140,7 @@ Pick the connection and database in the drop-downs (they list databases once the
 
 **See how much disk space is used.** Right-click a connection, database, schema or table → **Disk Usage**. It opens the size query for that engine in an editor and runs it: a database shows its total, then its tables from largest to smallest with rows, data and indexes in MB. The query stays in the editor, so you can filter or sort it. On MySQL the sizes come from `information_schema` statistics, which may lag behind; on Oracle, other users' schemas need DBA privileges.
 
-**Turn a row into SQL.** Right-click a cell of a result and choose **Generate UPDATE from Row**. A new editor bound to the same connection opens with the row's values as literals and a `WHERE` on the primary key:
+**Turn a row into SQL.** Right-click a cell of a result and choose **Generate UPDATE from Row(s)**. A new editor bound to the same connection opens with the row's values as literals and a `WHERE` on the primary key:
 
 ```sql
 UPDATE public.items
@@ -146,9 +149,13 @@ SET name = 'O''Brien',
 WHERE id = 7;
 ```
 
-When the result does not include the primary key, the `WHERE` uses every column and a comment asks you to check that it matches one row. **Copy Value**, **Copy Row** and **Copy Row as JSON** in the same menu copy to the clipboard. **Clear** on the **Output** tab empties the log and numbers the next queries from 1 again.
+When the result does not include the primary key, the `WHERE` uses every column and a comment asks you to check that it matches one row.
 
-**Select and copy cells.** Click a cell and move with the arrow keys (`Home`/`End`, `PageUp`/`PageDown`, `Ctrl`/`Cmd` + arrow to the edge; moving past the page turns it). `Shift` + arrows or `Shift` + click selects a block of cells, `Ctrl`/`Cmd`+`A` all of them, and `Escape` clears it. `Ctrl`/`Cmd`+`C` copies the focused value or the block as TSV, ready to paste into a spreadsheet. Click the row numbers (with `Shift` or `Ctrl`/`Cmd`) to select whole rows; those copy with the header.
+**Turn many rows into SQL.** Select rows by clicking or dragging over the row numbers (`Shift` for a span, `Ctrl`/`Cmd` to add one; click **#** to select every row), then right-click one of them → **Generate INSERT from Row(s)**, or press **SQL…** in the tab's toolbar and pick INSERT, UPDATE or DELETE. With no rows selected, **SQL…** uses the whole result. You get one statement per row. If the query joins tables or reads a subquery, DB Client asks which table the statements are for (offering the first table the query reads), leaves out columns that table does not have, and for UPDATE/DELETE asks which columns identify a row (for example `_id`).
+
+**Copy Value**, **Copy Row** and **Copy Row as JSON** in the same menu copy to the clipboard. **Clear** on the **Output** tab empties the log and numbers the next queries from 1 again.
+
+**Select and copy cells.** Click a cell and move with the arrow keys (`Home`/`End`, `PageUp`/`PageDown`, `Ctrl`/`Cmd` + arrow to the edge; moving past the page turns it). `Shift` + arrows or `Shift` + click selects a block of cells, `Ctrl`/`Cmd`+`A` all of them, and `Escape` clears it. `Ctrl`/`Cmd`+`C` copies the focused value or the block as TSV, ready to paste into a spreadsheet. Click or drag over the row numbers (with `Shift` or `Ctrl`/`Cmd`) to select whole rows, or click **#** to select them all; those copy with the header.
 
 **Edit data in the grid.** In a result that reads one table and includes its primary key, double-click a cell (or press `Enter` or `F2`), type, and press `Enter`; `Tab` moves to the next column and `Escape` discards. **+ Row** adds a row (untouched cells keep their DEFAULT), **Delete** marks the selected rows, and **NULL** clears the focused cell. **Commit** saves everything in one transaction and reloads the rows; if a row changed meanwhile, nothing is saved. Results from views, joins or without the key show a **read-only** badge with the reason.
 
@@ -162,7 +169,7 @@ from orders o join customers c on c.id = o.customer_id
 where o.   -- suggests the columns of orders
 ```
 
-**Reuse a past query.** Right-click a SQL or Redis connection, or use the editor title's **…** menu, and pick **Query History…**. Type to filter, for example `orders`. Enter inserts the statement into the active editor when it runs on the same connection, and otherwise opens it in a new editor bound to its connection and database; the item buttons open it in a new editor or copy it. Set `dbclient.historySize` to `0` to turn the history off.
+**Reuse a past query.** Right-click a SQL, Redis or MongoDB connection, or use the editor title's **…** menu, and pick **Query History…**. Type to filter, for example `orders`. Enter inserts the statement into the active editor when it runs on the same connection, and otherwise opens it in a new editor bound to its connection and database; the item buttons open it in a new editor or copy it. Set `dbclient.historySize` to `0` to turn the history off.
 
 **Run a SQL Server batch or an Oracle block.** Separate batches with `GO` and PL/SQL blocks with `/`:
 
@@ -187,6 +194,18 @@ Click a key in the tree to open its value viewer and edit it.
 
 <!-- GIF (redis.gif): run commands, open a hash in the value viewer. ![Redis](https://raw.githubusercontent.com/cgalvisleon/dbclient/main/img/screenshots/redis.gif) -->
 
+**Work with MongoDB.** Click **New Query** on a MongoDB connection or on one of its databases and write mongosh statements, one after another; `Ctrl/Cmd+Enter` runs the statement at the cursor (or the selected ones) and `Ctrl/Cmd+Shift+Enter` the whole file. The documents appear in the results grid:
+
+```javascript
+db.orders.insertOne({ customer: 'ana', total: 42, at: ISODate('2026-01-15T10:00:00Z') })
+db.orders.find({ total: { $gt: 10 } }, { customer: 1, total: 1 })
+  .sort({ at: -1 })
+  .limit(20)
+db.orders.aggregate([{ $group: { _id: '$customer', total: { $sum: '$total' } } }])
+```
+
+`use other_db` switches the editor's database. Click **Open Data** on a collection to see its documents.
+
 **Publish and subscribe with NATS.** Click **Open NATS Console** on a NATS connection. Subscribe to `orders.>` and publish to `orders.created` with a JSON payload and headers such as `X-Trace: abc`; incoming messages appear in the list, and selecting one shows its payload and headers.
 
 <!-- GIF (nats.gif): subscribe to orders.>, publish, message list. ![NATS](https://raw.githubusercontent.com/cgalvisleon/dbclient/main/img/screenshots/nats.gif) -->
@@ -198,7 +217,7 @@ Click a key in the tree to open its value viewer and edit it.
 | `dbclient.maxRows` | 5000 | Rows fetched per statement; larger results are truncated. |
 | `dbclient.pageSize` | 100 | Rows per page in the results grid. |
 | `dbclient.codeLens` | true | Show ▶ Run above each SQL statement. |
-| `dbclient.connectionLens` | true | Show the editor's connection and database on the first line of SQL and Redis editors. |
+| `dbclient.connectionLens` | true | Show the editor's connection and database on the first line of SQL, Redis and MongoDB editors. |
 | `dbclient.sqlFolder` | (empty) | Folder for saved `.sql` files, one subfolder per connection; empty uses the extension's storage. |
 | `dbclient.historySize` | 500 | Entries kept in each connection's query history; `0` turns it off. Commands that can carry credentials (`AUTH`, `HELLO`, `ACL`, `MIGRATE`, `CONFIG`) are never recorded. |
 | `dbclient.sqlEditor.openByDefault` | false | Open new queries and saved SQL files of the tree in the DB Client SQL editor instead of the text editor. |

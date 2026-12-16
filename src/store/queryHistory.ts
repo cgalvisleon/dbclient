@@ -9,7 +9,7 @@ export interface HistoryEntry {
   time: string;
   connectionId: string;
   database?: string;
-  /** Editor language the text runs in: `sql` or `redis`. */
+  /** Editor language the text runs in: `sql`, `redis` or `mongodb`. */
   language: string;
   text: string;
   ok: boolean;

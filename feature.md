@@ -35,3 +35,5 @@
 - desde el árbol se puede limpiar una tabla (truncate) con confirmación, sin eliminarla
 - desde el árbol se puede ver el espacio en disco que usan las bases de datos, los esquemas y las tablas (total, datos e índices en MB)
 - en la grilla de resultados se pueden seleccionar celdas o bloques de celdas, navegar con las flechas y copiar los valores
+- soporte para MongoDB: conexión por host o cadena de conexión, árbol de bases, colecciones e índices, y un editor `.mongodb` con la sintaxis de mongosh (`db.coleccion.find(...)`) cuyos documentos se ven en la grilla de resultados
+- en la grilla de resultados se pueden generar INSERT, UPDATE o DELETE de todo el resultado o de los registros seleccionados (clic o arrastre sobre los números de fila, clic en # para todos), también cuando la consulta une tablas o usa subconsultas (pregunta la tabla y las columnas clave)

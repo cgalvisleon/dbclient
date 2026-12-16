@@ -6,7 +6,7 @@
 
 [![VS Code Marketplace](https://img.shields.io/visual-studio-marketplace/v/cgalvisleon.dbclient?label=VS%20Code%20Marketplace)](https://marketplace.visualstudio.com/items?itemName=cgalvisleon.dbclient) [![Open VSX version](https://img.shields.io/open-vsx/v/cgalvisleon/dbclient)](https://open-vsx.org/extension/cgalvisleon/dbclient) [![Open VSX downloads](https://img.shields.io/open-vsx/dt/cgalvisleon/dbclient)](https://open-vsx.org/extension/cgalvisleon/dbclient) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-Um cliente de banco de dados gratuito e de código aberto (MIT) para VS Code e Cursor: PostgreSQL, MySQL, SQL Server, Oracle, SQLite, Redis e NATS em uma única árvore de conexões, sem instalar mais nada.
+Um cliente de banco de dados gratuito e de código aberto (MIT) para VS Code e Cursor: PostgreSQL, MySQL, SQL Server, Oracle, SQLite, Redis, MongoDB e NATS em uma única árvore de conexões, sem instalar mais nada.
 
 <!-- GIF (visão geral, ~8 s): a árvore com vários motores, executar uma consulta, aba de resultados. Salve como img/screenshots/overview.gif e referencie como
 ![DB Client](https://raw.githubusercontent.com/cgalvisleon/dbclient/main/img/screenshots/overview.gif) — URL absoluta para aparecer no Open VSX e no Marketplace. -->
@@ -17,9 +17,9 @@ Procure **DB Client** (`cgalvisleon.dbclient`) na visão de Extensões. O VS Cod
 
 ## O que é
 
-Um cliente de banco de dados dentro do editor. Conexões PostgreSQL, MySQL, SQL Server, Oracle, SQLite, Redis e NATS ficam em uma única árvore, e cada tipo abre seu próprio editor: um editor SQL inspirado no NetBeans, um editor de comandos Redis com visualizador de valores e um console NATS.
+Um cliente de banco de dados dentro do editor. Conexões PostgreSQL, MySQL, SQL Server, Oracle, SQLite, Redis, MongoDB e NATS ficam em uma única árvore, e cada tipo abre seu próprio editor: um editor SQL inspirado no NetBeans, um editor de comandos Redis com visualizador de valores, um editor MongoDB com sintaxe do mongosh e um console NATS.
 
-É gratuito, sem plano pago, e tem licença MIT. Os drivers são JavaScript puro, então não é preciso módulos nativos, Oracle Instant Client nem ferramentas de linha de comando de bancos. Redis e NATS (com JetStream) ficam ao lado dos motores SQL. A interface está em inglês, espanhol e português do Brasil. Este guia usa os nomes dos comandos em inglês; na interface em português eles aparecem traduzidos.
+É gratuito, sem plano pago, e tem licença MIT. Os drivers são JavaScript puro, então não é preciso módulos nativos, Oracle Instant Client nem ferramentas de linha de comando de bancos. Redis, MongoDB e NATS (com JetStream) ficam ao lado dos motores SQL. A interface está em inglês, espanhol e português do Brasil. Este guia usa os nomes dos comandos em inglês; na interface em português eles aparecem traduzidos.
 
 As conexões são salvas uma vez por usuário e compartilhadas por todas as janelas e workspaces. Senhas e tokens vão para o armazenamento de segredos do editor, nunca para o arquivo de configurações. Um botão **Show** ao lado de cada campo de senha mostra o que você digita.
 
@@ -31,30 +31,33 @@ As conexões são salvas uma vez por usuário e compartilhadas por todas as jane
 | Pastas | Agrupe conexões em pastas aninhadas; criar, renomear, excluir (o conteúdo sobe um nível), mover com **Move to Folder…** ou arrastando e soltando. |
 | Armazenamento | `connections.json` no nível do usuário; segredos no armazenamento de segredos do editor. |
 | Settings and About | O botão ⚙ no título da visão abre um painel com onde a extensão guarda seus dados (pasta de armazenamento, `connections.json`, histórico de consultas, arquivos SQL salvos) com **Copy** e **Open folder**, as configurações `dbclient.*` atuais comparadas aos padrões, o ambiente (editor, Node.js, suporte a SQLite) e os links do autor no GitHub. |
-| SSL/TLS | PostgreSQL, MySQL, Oracle (TCPS), Redis e NATS: **disable**, **require** (criptografado) ou **verify-full** (certificado e nome do host), com arquivo de CA, certificado e chave de cliente (com senha). SQL Server: **Encrypt** confiando ou não no certificado, e um arquivo de CA. |
+| SSL/TLS | PostgreSQL, MySQL, Oracle (TCPS), Redis, MongoDB e NATS: **disable**, **require** (criptografado) ou **verify-full** (certificado e nome do host), com arquivo de CA, certificado e chave de cliente (com senha). SQL Server: **Encrypt** confiando ou não no certificado, e um arquivo de CA. |
 | Túnel SSH | Todos os motores exceto SQLite podem se conectar através de um servidor SSH, com senha ou chave privada (com senha) e uma impressão digital opcional da chave do host. |
 | Conexões de produção | Marque uma conexão como **Conexão de produção**: ela nunca conecta sozinha (ao expandir a árvore ou executar uma consulta pede para usar **Conectar**), aparece com `PROD` na árvore e desconecta ao fim do **Tempo de sessão** (30 minutos por padrão, 0 = sem limite). |
 | Idiomas | Inglês, espanhol e português do Brasil. Por padrão a interface segue o idioma de exibição do editor; `dbclient.language` (ou o seletor em **Configurações e sobre**) escolhe um. |
 | Exportar / importar | **Export Connections…** grava todas as conexões, uma pasta (na pasta) ou as conexões selecionadas (em uma conexão) em um arquivo JSON sem senhas; **Import Connections…** mescla (as existentes são mantidas, as idênticas ignoradas) ou substitui a lista, e em uma pasta importa para dentro dela. |
 | Ícones e cores | Cada conexão pode escolher seu ícone na árvore (banco de dados, servidor, nuvem, com engrenagem ou lupa) e uma de 7 cores (azul, verde, vermelho, laranja, roxo, amarelo, cinza) na seção **Appearance** do formulário — por exemplo, vermelho para produção. As pastas também recebem cor com **Change Color…**. |
 | Explorador (SQL) | Bancos/esquemas → tabelas, views, funções, procedures, triggers, índices (Oracle: packages, sequences) → colunas com tipo, PK e NOT NULL. |
-| Editor SQL | A primeira linha dos editores SQL e Redis mostra `Connection:` com a conexão e o banco como lista suspensa (clique para escolher uma conexão e depois um banco; pede confirmação antes de trocar), seguida da barra do editor SQL do DB Client como botões de ícone (executar arquivo, instrução ou seleção, ■ Cancel durante a execução, conectar/desconectar, histórico, salvar, copiar, colar, exportar, importar) e, por último, um que abre o arquivo no editor SQL do DB Client; ▶ Run acima de cada instrução (durante a execução, ■ Cancel). Os botões da barra de título executam o arquivo ou a instrução do cursor (ou a seleção), conectam ou desconectam, salvam, copiam e colam, e ■ Cancel enquanto uma consulta roda; seu menu `…` executa a seleção, troca a conexão, abre o histórico, exporta e importa. A lista de conexões mostra cada conexão com sua pasta (`Trabalho / Prod / prod-pg`). |
+| Editor SQL | A primeira linha dos editores SQL, Redis e MongoDB mostra `Connection:` com a conexão e o banco como lista suspensa (clique para escolher uma conexão e depois um banco; pede confirmação antes de trocar), seguida da barra do editor SQL do DB Client como botões de ícone (executar arquivo, instrução ou seleção, ■ Cancel durante a execução, conectar/desconectar, histórico, salvar, copiar, colar, exportar, importar) e, por último, um que abre o arquivo no editor SQL do DB Client; ▶ Run acima de cada instrução (durante a execução, ■ Cancel). Os botões da barra de título executam o arquivo ou a instrução do cursor (ou a seleção), conectam ou desconectam, salvam, copiam e colam, e ■ Cancel enquanto uma consulta roda; seu menu `…` executa a seleção, troca a conexão, abre o histórico, exporta e importa. A lista de conexões mostra cada conexão com sua pasta (`Trabalho / Prod / prod-pg`). |
 | Editor SQL do DB Client | Editor opcional no estilo do NetBeans para arquivos `.sql` (**Abrir com…** ou o botão do título do editor): uma barra com listas suspensas reais para a conexão (agrupadas por pasta) e o banco, botões de ícone maiores para todas as ações, o SQL com realce de sintaxe e o mesmo autocompletar do editor de texto, e os resultados abaixo na mesma aba, com um divisor que pode ser arrastado. O arquivo continua sendo um documento normal (salvar, desfazer, Git). |
 | Arquivos SQL salvos | Cada conexão SQL, e cada um de seus bancos, tem um nó **SQL** com seus próprios arquivos `.sql`; abrir um deles o vincula a essa conexão e banco. Novo, renomear, excluir, **Save** (em arquivos com alterações não salvas) e salvar ali a consulta atual. |
 | Locais SQL | Vincule pastas existentes de arquivos `.sql` (por exemplo, o `sql/` de um repositório) a uma conexão e navegue por elas com suas subpastas; escolha onde os novos arquivos são salvos. Os caminhos aceitam `~` e `${workspaceFolder}`; desvincular nunca exclui arquivos. |
 | Divisão de instruções | `;` em todos, mais `GO` (SQL Server), `DELIMITER` (MySQL), `/` e blocos PL/SQL (Oracle), corpos `$$` (PostgreSQL), triggers (SQLite). |
 | Resultados | Painel inferior com **Output** primeiro e uma aba por conjunto de resultados, mantidas entre execuções (até 50; com **Keep tabs** desligado são limpas a cada execução) e reordenáveis arrastando, paginação, ordenação, seleção de células com navegação pelas setas (Shift para um intervalo), seleção de linhas, copiar como TSV, exportar para CSV, JSON ou Excel (`.xlsx`, números e datas como valores do Excel). |
 | Saída SQL | Cada instrução registrada com tempo, linhas lidas/afetadas e erros; os erros levam à linha e coluna no editor e aparecem sublinhados. **Clear** esvazia o registro e numera as consultas a partir de 1 de novo. |
-| Histórico de consultas | **Query History…** lista o que foi executado em cada conexão SQL ou Redis, do mais recente ao mais antigo, com banco, hora, duração e linhas ou erro; pesquise, insira uma instrução no editor ou abra-a em um novo. |
+| Histórico de consultas | **Query History…** lista o que foi executado em cada conexão SQL, Redis ou MongoDB, do mais recente ao mais antigo, com banco, hora, duração e linhas ou erro; pesquise, insira uma instrução no editor ou abra-a em um novo. |
 | Ações de tabela | Em uma tabela ou view: **Open Data**, **Open SQL**, **Show Structure** (colunas e índices), **Show DDL** e **Generate SQL** → SELECT, INSERT, UPDATE, DELETE em um novo editor. |
 | Atualizar e excluir | **Refresh** em uma conexão, banco, esquema, pasta ou tabela a lê de novo, para que esquemas e tabelas criados ou excluídos em outro lugar apareçam; DDL executado no editor atualiza a conexão sozinho. **Drop…** remove uma tabela ou view (CASCADE no PostgreSQL, CASCADE CONSTRAINTS no Oracle) e, onde o motor os tem, um esquema: esquemas do PostgreSQL e SQL Server, bancos do MySQL, usuários do Oracle. **Truncate Table…** esvazia uma tabela e a mantém (CASCADE no PostgreSQL; `DELETE` no SQLite). |
 | Espaço em disco | **Disk Usage** em uma conexão, banco, esquema ou tabela executa a consulta de tamanhos do motor em MB: cada banco do servidor, o total de um banco e suas tabelas da maior para a menor (linhas, dados, índices), um esquema ou uma tabela. PostgreSQL, MySQL e SQL Server; Oracle por esquema e tabela; SQLite o arquivo inteiro. |
-| Menu da linha | Clique com o botão direito em uma célula do resultado: **Copy Value**, **Copy Row** (TSV com cabeçalho), **Copy Row as JSON**; em resultados de uma tabela, **Generate INSERT/UPDATE/DELETE from Row** abre a instrução com os valores da linha em um novo editor vinculado à conexão. |
+| Menu da linha | Clique com o botão direito em uma célula do resultado: **Copy Value**, **Copy Row** (TSV com cabeçalho), **Copy Row as JSON**; **Generate INSERT/UPDATE/DELETE from Row(s)** abre uma instrução por linha (a linha clicada, ou a seleção à qual ela pertence) em um novo editor vinculado à conexão. O botão **SQL…** faz o mesmo com as linhas selecionadas, ou com todas quando não há seleção. |
 | Edição na grade | Resultados de uma única tabela com chave primária são editáveis: edite células, adicione e exclua linhas, defina NULL e depois **Commit** (uma transação, pela chave primária) ou **Cancel**. |
 | Autocompletar SQL | Palavras-chave, tipos e funções do dialeto da conexão; com a conexão aberta, seus esquemas, tabelas, views e colunas, resolvendo os aliases da consulta. O mesmo no editor de texto e no editor SQL do DB Client. |
 | Explorador Redis | Bancos com contagem de chaves → chaves agrupadas por separador (`:`) com seu tipo, usando `SCAN`. |
 | Editor Redis | Arquivos `.redis`, um comando por linha; autocompletar comandos, opções e chaves existentes; pede confirmação antes de `FLUSHDB`/`FLUSHALL`. |
 | Valores Redis | Visualizador/editor para string, hash, list, set, sorted set e stream; TTL, renomear e excluir. |
+| Conexões MongoDB | **Host e porta** ou uma **string de conexão** (`mongodb://`, `mongodb+srv://` para o Atlas; fica no armazenamento de segredos), usuário, senha e banco de autenticação, conexão direta, SSL/TLS, túnel SSH e modo produção como os outros motores. |
+| Explorador MongoDB | Bancos com seu tamanho → coleções com uma contagem estimada de documentos, e views → índices com suas chaves. **Open Data** executa `find({})` em uma coleção; **Drop…** exclui uma coleção, uma view ou um banco (o nome do banco precisa ser digitado). Bancos do sistema e coleções `system.*` ficam ocultos, a menos que a conexão peça para mostrá-los. |
+| Editor MongoDB | Arquivos `.mongodb` com sintaxe do mongosh: `db.orders.find({ total: { $gt: 10 } }).sort({ at: -1 }).limit(20)`, `aggregate`, `countDocuments`, `distinct`, `insertOne/Many`, `updateOne/Many`, `replaceOne`, `deleteOne/Many`, `findOneAnd…`, `bulkWrite`, índices, `createCollection`, `createView`, `runCommand`, `use`, `show dbs`, `show collections`. Os valores aceitam `ObjectId()`, `ISODate()`, `NumberLong()`, `NumberDecimal()`, `UUID()`, `/regex/`… As instruções são analisadas, nunca executadas como JavaScript. Os documentos preenchem a grade de resultados (uma coluna por campo, valores aninhados na sintaxe do shell); pede confirmação antes de `drop`, `dropDatabase` e `deleteMany({})`; autocompletar de coleções, métodos, operadores `$` e construtores; histórico e cancelar. |
 | URL JDBC do Oracle | Conexões Oracle podem usar **Connect by → JDBC URL** em vez de host e serviço: `jdbc:oracle:thin:@//host:1521/service`, `@host:1521:SID`, `tcps://…`, `(DESCRIPTION=…)` ou um alias do tnsnames.ora com `?TNS_ADMIN=<pasta>`. Usuário e senha dentro da URL vão para seus campos, então a senha nunca é salva em texto puro. Funciona com SSL e com o túnel SSH. |
 | NATS | Conecte sem autenticação ou com usuário/senha, token, seed NKey ou um arquivo `.creds`. Publique com headers, request/reply, assine com curingas `*`/`>` e queue groups, lista de mensagens ao vivo; streams e consumers do JetStream na árvore. |
 
@@ -108,7 +111,7 @@ Linked folders:     ${workspaceFolder}/sql
                     ~/projects/reports
 ```
 
-**Ver e trocar a conexão do editor.** A primeira linha de cada editor SQL e Redis mostra a conexão e o banco em que ele é executado, no estilo do NetBeans; clique nela (ou na barra de status) para escolher outra conexão e depois, em uma conexão SQL com vários bancos, o banco. Se o editor já tinha uma conexão, um diálogo pede confirmação antes de trocar. ▶ Run aparece acima de cada instrução.
+**Ver e trocar a conexão do editor.** A primeira linha de cada editor SQL, Redis e MongoDB mostra a conexão e o banco em que ele é executado, no estilo do NetBeans; clique nela (ou na barra de status) para escolher outra conexão e depois, em uma conexão SQL ou MongoDB com vários bancos, o banco. Se o editor já tinha uma conexão, um diálogo pede confirmação antes de trocar. ▶ Run aparece acima de cada instrução.
 
 ```
 Connection: 🛢 prod-pg / sales ▾ | ⏩ | ▶ | ☰ | 🔌 | 🕘 | 💾 | ⧉ | 📋 | ⇪ | ⇩ | ▣
@@ -137,7 +140,7 @@ Escolha a conexão e o banco nas listas (os bancos aparecem quando a conexão es
 
 **Ver quanto espaço em disco é usado.** Clique com o botão direito em uma conexão, banco, esquema ou tabela → **Disk Usage** (**Espaço em disco**). Abre em um editor a consulta de tamanhos desse motor e a executa: um banco mostra seu total e depois suas tabelas da maior para a menor com linhas, dados e índices em MB. A consulta fica no editor para você filtrar ou ordenar. No MySQL os tamanhos vêm das estatísticas do `information_schema`, que podem estar atrasadas; no Oracle, esquemas de outros usuários exigem privilégios de DBA.
 
-**Transformar uma linha em SQL.** Clique com o botão direito em uma célula de um resultado e escolha **Generate UPDATE from Row**. Um novo editor vinculado à mesma conexão abre com os valores da linha como literais e um `WHERE` pela chave primária:
+**Transformar uma linha em SQL.** Clique com o botão direito em uma célula de um resultado e escolha **Generate UPDATE from Row(s)**. Um novo editor vinculado à mesma conexão abre com os valores da linha como literais e um `WHERE` pela chave primária:
 
 ```sql
 UPDATE public.items
@@ -146,9 +149,13 @@ SET name = 'O''Brien',
 WHERE id = 7;
 ```
 
-Quando o resultado não inclui a chave primária, o `WHERE` usa todas as colunas e um comentário pede que você verifique se ele corresponde a uma única linha. **Copy Value**, **Copy Row** e **Copy Row as JSON** no mesmo menu copiam para a área de transferência. **Clear** na aba **Output** esvazia o registro e numera as próximas consultas a partir de 1 de novo.
+Quando o resultado não inclui a chave primária, o `WHERE` usa todas as colunas e um comentário pede que você verifique se ele corresponde a uma única linha.
 
-**Selecionar e copiar células.** Clique em uma célula e mova-se com as setas (`Home`/`End`, `PageUp`/`PageDown`, `Ctrl`/`Cmd` + seta até a borda; ao passar da página, ela muda). `Shift` + setas ou `Shift` + clique selecionam um bloco de células, `Ctrl`/`Cmd`+`A` todas, e `Escape` o limpa. `Ctrl`/`Cmd`+`C` copia o valor com foco ou o bloco como TSV, pronto para colar em uma planilha. Clique nos números das linhas (com `Shift` ou `Ctrl`/`Cmd`) para selecionar linhas inteiras; essas são copiadas com o cabeçalho.
+**Transformar várias linhas em SQL.** Selecione linhas clicando ou arrastando sobre os números das linhas (`Shift` para um intervalo, `Ctrl`/`Cmd` para somar uma; clique em **#** para selecionar todas), depois clique com o botão direito em uma delas → **Generate INSERT from Row(s)**, ou pressione **SQL…** na barra da aba e escolha INSERT, UPDATE ou DELETE. Sem seleção, **SQL…** usa o resultado inteiro. Sai uma instrução por linha. Se a consulta une tabelas ou lê uma subconsulta, o DB Client pergunta para qual tabela são as instruções (oferece a primeira tabela que a consulta lê), omite as colunas que essa tabela não tem e, para UPDATE/DELETE, pergunta quais colunas identificam uma linha (por exemplo `_id`).
+
+**Copy Value**, **Copy Row** e **Copy Row as JSON** no mesmo menu copiam para a área de transferência. **Clear** na aba **Output** esvazia o registro e numera as próximas consultas a partir de 1 de novo.
+
+**Selecionar e copiar células.** Clique em uma célula e mova-se com as setas (`Home`/`End`, `PageUp`/`PageDown`, `Ctrl`/`Cmd` + seta até a borda; ao passar da página, ela muda). `Shift` + setas ou `Shift` + clique selecionam um bloco de células, `Ctrl`/`Cmd`+`A` todas, e `Escape` o limpa. `Ctrl`/`Cmd`+`C` copia o valor com foco ou o bloco como TSV, pronto para colar em uma planilha. Clique ou arraste sobre os números das linhas (com `Shift` ou `Ctrl`/`Cmd`) para selecionar linhas inteiras, ou clique em **#** para selecionar todas; essas são copiadas com o cabeçalho.
 
 **Editar dados na grade.** Em um resultado que lê uma tabela e inclui sua chave primária, clique duas vezes em uma célula (ou pressione `Enter` ou `F2`), digite e pressione `Enter`; `Tab` vai para a próxima coluna e `Escape` descarta. **+ Row** adiciona uma linha (células não tocadas mantêm seu DEFAULT), **Delete** marca as linhas selecionadas e **NULL** limpa a célula com foco. **Commit** salva tudo em uma transação e recarrega as linhas; se uma linha mudou nesse meio-tempo, nada é salvo. Resultados de views, joins ou sem a chave mostram um selo **read-only** com o motivo.
 
@@ -162,7 +169,7 @@ from orders o join customers c on c.id = o.customer_id
 where o.   -- sugere as colunas de orders
 ```
 
-**Reutilizar uma consulta anterior.** Clique com o botão direito em uma conexão SQL ou Redis, ou use o menu **…** do título do editor, e escolha **Query History…**. Digite para filtrar, por exemplo `orders`. Enter insere a instrução no editor ativo quando ele é executado na mesma conexão e, caso contrário, a abre em um novo editor vinculado à sua conexão e banco; os botões do item a abrem em um novo editor ou a copiam. Defina `dbclient.historySize` como `0` para desligar o histórico.
+**Reutilizar uma consulta anterior.** Clique com o botão direito em uma conexão SQL, Redis ou MongoDB, ou use o menu **…** do título do editor, e escolha **Query History…**. Digite para filtrar, por exemplo `orders`. Enter insere a instrução no editor ativo quando ele é executado na mesma conexão e, caso contrário, a abre em um novo editor vinculado à sua conexão e banco; os botões do item a abrem em um novo editor ou a copiam. Defina `dbclient.historySize` como `0` para desligar o histórico.
 
 **Executar um lote do SQL Server ou um bloco Oracle.** Separe lotes com `GO` e blocos PL/SQL com `/`:
 
@@ -187,6 +194,18 @@ Clique em uma chave na árvore para abrir seu visualizador de valores e editá-l
 
 <!-- GIF (redis.gif): executar comandos, abrir um hash no visualizador de valores. ![Redis](https://raw.githubusercontent.com/cgalvisleon/dbclient/main/img/screenshots/redis.gif) -->
 
+**Trabalhar com MongoDB.** Clique em **New Query** em uma conexão MongoDB ou em um de seus bancos e escreva instruções do mongosh, uma após a outra; `Ctrl/Cmd+Enter` executa a instrução do cursor (ou as selecionadas) e `Ctrl/Cmd+Shift+Enter` o arquivo inteiro. Os documentos aparecem na grade de resultados:
+
+```javascript
+db.orders.insertOne({ customer: 'ana', total: 42, at: ISODate('2026-01-15T10:00:00Z') })
+db.orders.find({ total: { $gt: 10 } }, { customer: 1, total: 1 })
+  .sort({ at: -1 })
+  .limit(20)
+db.orders.aggregate([{ $group: { _id: '$customer', total: { $sum: '$total' } } }])
+```
+
+`use outro_banco` troca o banco do editor. Clique em **Open Data** em uma coleção para ver seus documentos.
+
 **Publicar e assinar com NATS.** Clique em **Open NATS Console** em uma conexão NATS. Assine `orders.>` e publique em `orders.created` com um payload JSON e headers como `X-Trace: abc`; as mensagens recebidas aparecem na lista, e selecionar uma mostra seu payload e headers.
 
 <!-- GIF (nats.gif): assinar orders.>, publicar, lista de mensagens. ![NATS](https://raw.githubusercontent.com/cgalvisleon/dbclient/main/img/screenshots/nats.gif) -->
@@ -198,7 +217,7 @@ Clique em uma chave na árvore para abrir seu visualizador de valores e editá-l
 | `dbclient.maxRows` | 5000 | Linhas lidas por instrução; resultados maiores são truncados. |
 | `dbclient.pageSize` | 100 | Linhas por página na grade de resultados. |
 | `dbclient.codeLens` | true | Mostrar ▶ Run acima de cada instrução SQL. |
-| `dbclient.connectionLens` | true | Mostrar a conexão e o banco do editor na primeira linha dos editores SQL e Redis. |
+| `dbclient.connectionLens` | true | Mostrar a conexão e o banco do editor na primeira linha dos editores SQL, Redis e MongoDB. |
 | `dbclient.sqlFolder` | (vazio) | Pasta para os arquivos `.sql` salvos, uma subpasta por conexão; vazio usa o armazenamento da extensão. |
 | `dbclient.historySize` | 500 | Entradas mantidas no histórico de consultas de cada conexão; `0` o desliga. Comandos que podem conter credenciais (`AUTH`, `HELLO`, `ACL`, `MIGRATE`, `CONFIG`) nunca são registrados. |
 | `dbclient.sqlEditor.openByDefault` | false | Abrir as consultas novas e os arquivos SQL salvos da árvore no editor SQL do DB Client em vez do editor de texto. |
